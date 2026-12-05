@@ -107,12 +107,21 @@ enum CorpusTarget {
         tools: Vec<String>,
         #[serde(default)]
         method: Option<String>,
+        /// The endpoint-map narrowing (`Some` on a mapped row, absent on
+        /// every whole-app target written before it).
+        #[serde(default)]
+        path_pattern: Option<String>,
     },
     Secret {
         host_patterns: Vec<String>,
         // The one secret a specific target names; absent = a level scope.
         #[serde(default)]
         secret_id: Option<String>,
+        /// The endpoint-map narrowing; absent = the whole host.
+        #[serde(default)]
+        path_pattern: Option<String>,
+        #[serde(default)]
+        method: Option<String>,
     },
 }
 
@@ -155,18 +164,24 @@ impl CorpusRule {
                         provider,
                         tools,
                         method,
+                        path_pattern,
                     } => Target::Connection {
                         id,
                         provider,
                         tools,
                         methods: MethodFilter::parse(method.as_deref()),
+                        path_pattern,
                     },
                     CorpusTarget::Secret {
                         host_patterns,
                         secret_id,
+                        path_pattern,
+                        method,
                     } => Target::Secret {
                         id: secret_id,
                         host_patterns,
+                        path_pattern,
+                        method,
                     },
                 })
                 .collect(),
@@ -250,7 +265,7 @@ fn corpus_keeps_the_workspace_only_reduction_slice() {
 #[test]
 fn corpus_engine_matches_expected() {
     let cases: Vec<Case> = serde_json::from_str(CORPUS).expect("parse policy-cases.json");
-    assert_eq!(cases.len(), 67, "corpus case count changed");
+    assert_eq!(cases.len(), 71, "corpus case count changed");
 
     for case in cases {
         let request = PolicyRequest {

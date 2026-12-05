@@ -269,11 +269,16 @@ pub(super) enum Target {
     /// whole-app, only ever applies the stricter choice. `Any` = no narrowing
     /// (every row written before it existed). Ignored on a tool-scoped
     /// target, whose catalog tools carry their own methods.
+    ///
+    /// `path_pattern` narrows WHICH requests on those hosts the target decides
+    /// (the endpoint map: one row per operation). `None` = the whole app, as
+    /// every row written before the map. Narrowing only ever removes matches.
     Connection {
         id: String,
         provider: String,
         tools: Vec<String>,
         methods: MethodFilter,
+        path_pattern: Option<String>,
     },
     /// A `secret` target resolved (at connect) to its credential's host
     /// pattern(s): a specific secret → its one host; a level scope → the union of
@@ -286,9 +291,16 @@ pub(super) enum Target {
     /// scope). On an item permission rule (`source = "permission"`) the
     /// target governs that ITEM, not its host: it matches only when this
     /// request injects that secret (`PolicyRequest::injected_secret_ids`).
+    ///
+    /// `path_pattern`/`method` narrow WHICH requests on those hosts the target
+    /// decides (the endpoint map: a key gets one row per operation). Both
+    /// `None` = the whole host, as every row written before the map. Narrowing
+    /// only ever removes matches.
     Secret {
         id: Option<String>,
         host_patterns: Vec<String>,
+        path_pattern: Option<String>,
+        method: Option<String>,
     },
     /// A target the block/allow engine can't resolve: an unknown kind, a
     /// provider-less app row, or a `connection` target whose connection is absent

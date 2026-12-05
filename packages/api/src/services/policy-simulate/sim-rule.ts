@@ -110,6 +110,8 @@ const decodeTarget = (
           tools: target.appTools,
           // The catch-all split's method narrowing; absent on every other row.
           ...(target.method ? { method: target.method } : {}),
+          // The endpoint-map narrowing; absent on every whole-app row.
+          ...(target.pathPattern ? { pathPattern: target.pathPattern } : {}),
         };
       }
       return {
@@ -123,6 +125,9 @@ const decodeTarget = (
         kind: "secret",
         hostPatterns: secretTargetHosts(target, secretHosts),
         ...(target.secretId ? { secretId: target.secretId } : {}),
+        // The endpoint-map narrowing; absent on every whole-host row.
+        ...(target.pathPattern ? { pathPattern: target.pathPattern } : {}),
+        ...(target.method ? { method: target.method } : {}),
       };
     case "network":
       return {

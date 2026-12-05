@@ -2883,6 +2883,20 @@
                       ],
                       "type": "string"
                     },
+                    "method": {
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ],
+                      "type": "string"
+                    },
+                    "pathPattern": {
+                      "maxLength": 1000,
+                      "type": "string"
+                    },
                     "tools": {
                       "items": {
                         "minLength": 1,
@@ -2904,6 +2918,20 @@
                       "enum": [
                         "secret"
                       ],
+                      "type": "string"
+                    },
+                    "method": {
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ],
+                      "type": "string"
+                    },
+                    "pathPattern": {
+                      "maxLength": 1000,
                       "type": "string"
                     },
                     "secretId": {
@@ -3196,6 +3224,20 @@
                       ],
                       "type": "string"
                     },
+                    "method": {
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ],
+                      "type": "string"
+                    },
+                    "pathPattern": {
+                      "maxLength": 1000,
+                      "type": "string"
+                    },
                     "tools": {
                       "items": {
                         "minLength": 1,
@@ -3217,6 +3259,20 @@
                       "enum": [
                         "secret"
                       ],
+                      "type": "string"
+                    },
+                    "method": {
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ],
+                      "type": "string"
+                    },
+                    "pathPattern": {
+                      "maxLength": 1000,
                       "type": "string"
                     },
                     "secretId": {

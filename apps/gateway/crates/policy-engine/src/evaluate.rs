@@ -60,6 +60,28 @@ fn polarity_of(rule: &NewRule) -> PolicyAction {
     }
 }
 
+/// The endpoint narrowing a `secret`/`connection` target may carry: `true` when
+/// neither field is set (the whole host/app, as every row written before the
+/// endpoint map), else the request must hit the path/method — the same matcher
+/// a `network` target uses, so the two cannot drift.
+fn narrows_to(
+    path_pattern: Option<&str>,
+    method: Option<String>,
+    rule: &NewRule,
+    request: &PolicyRequest,
+    body: ConditionBody<'_>,
+) -> bool {
+    if path_pattern.is_none() && method.is_none() {
+        return true;
+    }
+    matches_request(
+        &pseudo_rule(path_pattern, method, &rule.conditions, polarity_of(rule)),
+        &request.method,
+        &request.path,
+        body,
+    )
+}
+
 fn target_matches(
     target: &Target,
     rule: &NewRule,
@@ -105,9 +127,11 @@ fn target_matches(
             provider,
             tools,
             methods,
+            path_pattern,
         } => {
             request.winning_connection_id.as_deref() == Some(id.as_str())
                 && (!tools.is_empty() || methods.allows(&request.method))
+                && narrows_to(path_pattern.as_deref(), None, rule, request, body)
                 && super::catalog::app_target_matches(
                     provider,
                     tools,
@@ -131,7 +155,12 @@ fn target_matches(
         // that carries no key is not decided by any key's permission. A
         // permission row with a level-scope target (none is written) matches
         // by host, as a custom rule does: fail closed.
-        Target::Secret { id, host_patterns } => {
+        Target::Secret {
+            id,
+            host_patterns,
+            path_pattern,
+            method,
+        } => {
             let carried = match (rule.source.as_str(), id) {
                 (PERMISSION_SOURCE, Some(id)) => {
                     request.injected_secret_ids.iter().any(|s| s == id)
@@ -139,6 +168,7 @@ fn target_matches(
                 _ => true,
             };
             carried
+                && narrows_to(path_pattern.as_deref(), method.clone(), rule, request, body)
                 && host_patterns
                     .iter()
                     .any(|h| common::util::host_matches(&request.host, h))
@@ -638,6 +668,7 @@ mod tests {
                 provider: "attio".to_string(),
                 tools: tools.into_iter().map(str::to_string).collect(),
                 methods: MethodFilter::Any,
+                path_pattern: None,
             }];
             rule
         };
@@ -761,6 +792,7 @@ mod tests {
             provider: "attio".to_string(),
             tools: vec!["update_record".to_string()],
             methods: MethodFilter::Any,
+            path_pattern: None,
         }];
         let tool = grant_tool_of(&rule, &req, ConditionBody::None).expect("named");
         assert_eq!(tool.tool_id, "update_record");
@@ -799,6 +831,7 @@ mod tests {
                 .map(str::to_string)
                 .collect(),
             methods: MethodFilter::Any,
+            path_pattern: None,
         }];
         let body = br#"{"query":"mutation { issueCreate(input: {}) { success } }"}"#;
         assert!(grant_tool_of(&rule, &req, ConditionBody::Full(body)).is_none());
@@ -861,6 +894,8 @@ mod item_permission_tests {
                 vec![Target::Secret {
                     id: Some(id.to_string()),
                     host_patterns: vec![host.to_string()],
+                    path_pattern: None,
+                    method: None,
                 }],
             ),
             level,
@@ -879,6 +914,7 @@ mod item_permission_tests {
                     provider: "attio".to_string(),
                     tools: tools.iter().map(|t| (*t).to_string()).collect(),
                     methods: MethodFilter::Any,
+                    path_pattern: None,
                 }],
             ),
             level,
@@ -1173,6 +1209,8 @@ mod item_permission_tests {
         rule.targets = vec![Target::Secret {
             id: None,
             host_patterns: vec![HOST.to_string()],
+            path_pattern: None,
+            method: None,
         }];
         assert_eq!(decide(&[rule], &carrying(&[])), Decision::block());
     }
@@ -1183,5 +1221,145 @@ mod item_permission_tests {
         let mut rule = key("k", 10, HOST, Level::Never);
         rule.source = "custom".to_string();
         assert_eq!(decide(&[rule], &carrying(&[])), Decision::block());
+    }
+}
+
+/// The endpoint map: a `secret`/`connection` target may narrow WHICH requests it
+/// decides by path and method (one row per operation), instead of gating the
+/// whole host. Narrowing only ever removes matches — a row with neither field
+/// keeps the pre-map behaviour, which is what every existing row relies on.
+#[cfg(test)]
+mod endpoint_map_tests {
+    use super::super::types::{Decision, MethodFilter};
+    use super::*;
+
+    const HOST: &str = "httpbin.org";
+
+    fn request(path: &str, method: &str) -> PolicyRequest {
+        PolicyRequest {
+            host: HOST.to_string(),
+            path: path.to_string(),
+            method: method.to_string(),
+            user_ids: Vec::new(),
+            group_ids: Vec::new(),
+            has_injections: true,
+            is_llm_host: false,
+            winning_connection_id: None,
+            profile_id: None,
+            injected_secret_ids: vec!["k1".to_string()],
+        }
+    }
+
+    /// One mapped row for a key: a `permission` rule whose secret target names
+    /// the key and the operation.
+    fn key_row(path: Option<&str>, method: Option<&str>, never: bool) -> NewRule {
+        NewRule {
+            id: "perm-1".to_string(),
+            logical_id: "perm-1".to_string(),
+            name: "perm-1".to_string(),
+            source: "permission".to_string(),
+            scope: Scope::Workspace,
+            priority: 10,
+            is_default: false,
+            identities: Vec::new(),
+            targets: vec![Target::Secret {
+                id: Some("k1".to_string()),
+                host_patterns: vec![HOST.to_string()],
+                path_pattern: path.map(str::to_string),
+                method: method.map(str::to_string),
+            }],
+            action: if never { Action::Block } else { Action::Allow },
+            require_approval: false,
+            rate_limit: None,
+            rate_limit_window: None,
+            conditions: None,
+        }
+    }
+
+    fn decide(rule: &NewRule, path: &str, method: &str) -> Decision {
+        evaluate_new(
+            std::slice::from_ref(rule),
+            &request(path, method),
+            ConditionBody::None,
+        )
+    }
+
+    #[test]
+    fn a_narrowed_block_hits_its_operation_and_leaves_the_rest_of_the_host() {
+        let rule = key_row(Some("/v1/transfer"), Some("POST"), true);
+        assert_eq!(decide(&rule, "/v1/transfer", "POST"), Decision::block());
+        // Same path, another method: not this row's operation.
+        assert_eq!(decide(&rule, "/v1/transfer", "GET"), Decision::allow());
+        // Same method, another path.
+        assert_eq!(decide(&rule, "/v1/balance", "POST"), Decision::allow());
+    }
+
+    #[test]
+    fn a_path_alone_narrows_every_method_on_it() {
+        let rule = key_row(Some("/v1/transfer"), None, true);
+        assert_eq!(decide(&rule, "/v1/transfer", "POST"), Decision::block());
+        assert_eq!(decide(&rule, "/v1/transfer", "GET"), Decision::block());
+        assert_eq!(decide(&rule, "/v1/other", "POST"), Decision::allow());
+    }
+
+    #[test]
+    fn a_narrowed_ask_holds_only_its_operation() {
+        let mut rule = key_row(Some("/v1/transfer"), Some("POST"), false);
+        rule.require_approval = true;
+        assert_eq!(
+            decide(&rule, "/v1/transfer", "POST"),
+            Decision::allow_approval()
+        );
+        assert_eq!(decide(&rule, "/v1/balance", "GET"), Decision::allow());
+    }
+
+    #[test]
+    fn a_row_with_neither_field_still_gates_the_whole_host() {
+        let rule = key_row(None, None, true);
+        assert_eq!(decide(&rule, "/v1/transfer", "POST"), Decision::block());
+        assert_eq!(decide(&rule, "/anything", "GET"), Decision::block());
+    }
+
+    /// A connection row's path narrowing narrows the same way, on the provider's
+    /// catalog host, binding to the connection that won injection.
+    #[test]
+    fn a_connection_row_narrows_by_path() {
+        let rule = NewRule {
+            id: "perm-c1".to_string(),
+            logical_id: "perm-c1".to_string(),
+            name: "perm-c1".to_string(),
+            source: "permission".to_string(),
+            scope: Scope::Workspace,
+            priority: 10,
+            is_default: false,
+            identities: Vec::new(),
+            targets: vec![Target::Connection {
+                id: "c1".to_string(),
+                provider: "github".to_string(),
+                tools: Vec::new(),
+                methods: MethodFilter::Any,
+                path_pattern: Some("/repos/*".to_string()),
+            }],
+            action: Action::Block,
+            require_approval: false,
+            rate_limit: None,
+            rate_limit_window: None,
+            conditions: None,
+        };
+        let mut req = request("/repos/o/r", "GET");
+        req.host = "api.github.com".to_string();
+        req.winning_connection_id = Some("c1".to_string());
+        assert_eq!(
+            evaluate_new(std::slice::from_ref(&rule), &req, ConditionBody::None),
+            Decision::block()
+        );
+        // The catalog host, outside the mapped path.
+        let mut elsewhere = request("/user", "GET");
+        elsewhere.host = "api.github.com".to_string();
+        elsewhere.winning_connection_id = Some("c1".to_string());
+        assert_eq!(
+            evaluate_new(std::slice::from_ref(&rule), &elsewhere, ConditionBody::None),
+            Decision::allow()
+        );
     }
 }
