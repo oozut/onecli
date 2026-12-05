@@ -1,9 +1,9 @@
 # The endpoint map
 
-**Status (2026-12-05):** slice 1 is implemented, tested and committed on
-`feat/endpoint-map` (`bcf4c40`). Slice 2 — the compiler that turns an item's
-permission tree into those rows — is **not built**. The design it serves comes
-from the learning-mode review pass (`concepts_brief.md`, rulings D1–D6 below).
+**Status (2026-12-05):** implemented and open for review — `fc79bc25` on
+`feat/endpoint-map`, PR #1. The compiler that turns an item's permission map
+into those rows is **not built**: its design, the decision log and the remaining
+slices are in [`permission-map.md`](./permission-map.md).
 
 The endpoint map is what lets a policy target name **one operation** instead of
 a whole host or app: a path pattern and, optionally, a method. One row per
@@ -180,6 +180,9 @@ last_seen)` rollup written from the existing flush.
 
 ## 5. Deferred, and why
 
+Each deferral below is a decision with a rationale, recorded as `D*` in the
+[decision log](./permission-map.md#4-decision-log) rather than here.
+
 | item                             | ruling                                                                                                                                                                                                           |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | query parameters                 | **undecided, deferred** (D4). `hooks.rs` strips the query before the row, so a query axis would be a new evidence source, not a new column.                                                                      |
@@ -197,41 +200,9 @@ by two build-frozen binaries, and the older one would ignore the narrowing —
 which fails _open_ (it decides the whole host). That is a release-ordering
 constraint, not a code one.
 
-## 6. Where this runs (sandbox)
+## 6. Decisions, and what comes next
 
-A live stack of this branch is up on this machine, isolated from the production
-OneCLI (10254/10255/10256, Postgres 5432):
-
-|          | URL                           | note                                                           |
-| -------- | ----------------------------- | -------------------------------------------------------------- |
-| UI       | **http://192.168.4.38:18080** | `next dev`, LAN-visible; the browser only ever needs this port |
-| api      | 127.0.0.1:18156               | `tsx watch`, also `0.0.0.0`                                    |
-| gateway  | 127.0.0.1:18155               | `onecli-gateway --port 18155`                                  |
-| Postgres | 127.0.0.1:15432               | rootless podman, container `onecli-sandbox-pg`                 |
-
-Sign in as `sandbox@onecli.local` / `sandbox-sandbox-1` (first user, owns the
-org). Scripts and operational notes live in `/var/lib/aoe/onecli-sandbox/`:
-`start.sh`, `stop.sh`, `status.sh`, `build-gateway.sh`, `README.md`.
-
-Workarounds, all kept **outside** the branch (the checkout stays clean at
-`bcf4c40`): Postgres runs under rootless podman because the Docker socket is
-root-only; `patches/vendored-openssl.patch` is applied and reverted around
-gateway builds because the host has no `libssl-dev`/`pkg-config`; `libclang`
-comes from a pip install into `py/` for `pg_query`/bindgen; `bin/pnpm` is a
-`corepack` shim; the Next dev server is started with `env -u AI_AGENT` because
-Next 16.4 detects an agent session and _stops_ to print an upgrade advisory
-(unrelated to this branch — the fork stays pinned at `16.4.3`).
-
-Verified live: session sign-up/login, `/v1/*` and `/gw/*` through the Next dev
-proxy, `/v1/org/policy/rules` GET/POST/DELETE, and this branch's own field
-round-trip —
-
-```http
-POST /v1/org/policy/rules
-{"name":"probe","action":"block","targets":[{"kind":"network","hostPattern":"api.example.com","pathPattern":"/v1/foo","method":"GET"}]}
-```
-
-→ stored and returned `pathPattern`/`method` intact; `DELETE` → 204.
-
-`GATEWAY_ALLOW_PRIVATE_DESTINATIONS` is unset there, so the gateway refuses
-private/loopback egress; set it to point the gateway at a local mock service.
+This primitive exists for one feature — per-item endpoint permissions — whose
+decision log, review findings and remaining slices are in
+[`permission-map.md`](./permission-map.md). To run the stack locally, see
+[`../development.md`](../development.md).
