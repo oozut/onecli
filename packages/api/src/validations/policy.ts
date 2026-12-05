@@ -50,6 +50,11 @@ export const policyTargetSchema = z.discriminatedUnion("kind", [
     // the provider's whole app. Injection is independent — it always injects the
     // whole connection, tools or not.
     tools: z.array(z.string().min(1)).max(100).optional(),
+    // The endpoint map: narrows WHICH requests this target decides (one row per
+    // operation) instead of the whole app. Absent = the whole app, as every row
+    // written before the map — narrowing only ever removes matches.
+    pathPattern: z.string().max(1000).optional(),
+    method: methodSchema.optional(),
   }),
   z.object({
     kind: z.literal("secret"),
@@ -58,6 +63,10 @@ export const policyTargetSchema = z.discriminatedUnion("kind", [
     // enforces exactly-one (a clean 422) and the level fence, mirroring `app`.
     secretId: z.string().min(1).optional(),
     secretScope: legacyStorageLevel.optional(),
+    // The endpoint map: narrows WHICH requests this target decides (one row per
+    // operation) instead of the whole host. Absent = the whole host.
+    pathPattern: z.string().max(1000).optional(),
+    method: methodSchema.optional(),
   }),
   z.object({
     kind: z.literal("network"),

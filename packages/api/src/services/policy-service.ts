@@ -72,11 +72,22 @@ export type PolicyTargetDto =
       tools: string[];
       connectionScope: "organization" | "workspace" | null;
     }
-  | { kind: "connection"; connectionId: string; tools: string[] }
+  | {
+      kind: "connection";
+      connectionId: string;
+      tools: string[];
+      // The endpoint-map narrowing; null = the whole app (every row written
+      // before the map). Like `network`, `method` is a plain string here.
+      pathPattern: string | null;
+      method: string | null;
+    }
   | {
       kind: "secret";
       secretId: string | null;
       secretScope: "organization" | "workspace" | null;
+      // The endpoint-map narrowing; null = the whole host.
+      pathPattern: string | null;
+      method: string | null;
     }
   | {
       kind: "network";
@@ -235,6 +246,9 @@ const toTargetDto = (row: RuleRow["targets"][number]): PolicyTargetDto => {
         kind: "connection",
         connectionId: row.appConnectionId,
         tools: row.appTools,
+        // The endpoint-map narrowing (null on every whole-app row).
+        pathPattern: row.pathPattern,
+        method: row.method,
       };
     case "secret":
       // A secret target names EITHER a specific secret OR "all secrets at a level".
@@ -242,10 +256,23 @@ const toTargetDto = (row: RuleRow["targets"][number]): PolicyTargetDto => {
         row.secretScope === "organization" ||
         row.secretScope === "workspace"
       ) {
-        return { kind: "secret", secretId: null, secretScope: row.secretScope };
+        return {
+          kind: "secret",
+          secretId: null,
+          secretScope: row.secretScope,
+          // The endpoint-map narrowing (null on every whole-host row).
+          pathPattern: row.pathPattern,
+          method: row.method,
+        };
       }
       if (!row.secretId) throw new Error("secret target missing id or scope");
-      return { kind: "secret", secretId: row.secretId, secretScope: null };
+      return {
+        kind: "secret",
+        secretId: row.secretId,
+        secretScope: null,
+        pathPattern: row.pathPattern,
+        method: row.method,
+      };
     case "network":
       if (!row.hostPattern) throw new Error("network target missing host");
       return {
@@ -323,13 +350,26 @@ const targetCreate = (
         kind: "connection",
         appConnection: { connect: { id: t.connectionId } },
         appTools: t.tools ?? [],
+        // The endpoint-map narrowing (absent = the whole app).
+        pathPattern: t.pathPattern ?? null,
+        method: t.method ?? null,
       };
     case "secret":
       // Specific secret → connect by id; "all secrets at a level" → the scope
       // marker (exactly one, guaranteed by `assertTargetsValid`).
       return t.secretId != null
-        ? { kind: "secret", secret: { connect: { id: t.secretId } } }
-        : { kind: "secret", secretScope: t.secretScope ?? null };
+        ? {
+            kind: "secret",
+            secret: { connect: { id: t.secretId } },
+            pathPattern: t.pathPattern ?? null,
+            method: t.method ?? null,
+          }
+        : {
+            kind: "secret",
+            secretScope: t.secretScope ?? null,
+            pathPattern: t.pathPattern ?? null,
+            method: t.method ?? null,
+          };
     case "network":
       return {
         kind: "network",

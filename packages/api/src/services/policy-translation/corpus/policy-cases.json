@@ -4489,5 +4489,157 @@
     "expected": {
       "action": "allow"
     }
+  },
+  {
+    "name": "endpoint map: a mapped key blocks its operation only",
+    "rules": [
+      {
+        "scope": "workspace",
+        "priority": 10,
+        "isDefault": false,
+        "source": "permission",
+        "name": "k1 POST /v1/transfer",
+        "identities": [{ "type": "profile", "id": "profile-1" }],
+        "targets": [
+          {
+            "kind": "secret",
+            "hostPatterns": ["httpbin.org"],
+            "secretId": "k1",
+            "pathPattern": "/v1/transfer",
+            "method": "POST"
+          }
+        ],
+        "action": "block",
+        "requireApproval": false,
+        "rateLimit": null,
+        "rateLimitWindow": null,
+        "conditions": null
+      }
+    ],
+    "request": {
+      "host": "httpbin.org",
+      "path": "/v1/transfer",
+      "method": "POST",
+      "agentId": "agent-1",
+      "hasInjections": true,
+      "isLlmHost": false,
+      "profileId": "profile-1",
+      "injectedSecretIds": ["k1"]
+    },
+    "expected": { "action": "block" }
+  },
+  {
+    "name": "endpoint map: a mapped key leaves another operation of the same host",
+    "rules": [
+      {
+        "scope": "workspace",
+        "priority": 10,
+        "isDefault": false,
+        "source": "permission",
+        "name": "k1 POST /v1/transfer",
+        "identities": [{ "type": "profile", "id": "profile-1" }],
+        "targets": [
+          {
+            "kind": "secret",
+            "hostPatterns": ["httpbin.org"],
+            "secretId": "k1",
+            "pathPattern": "/v1/transfer",
+            "method": "POST"
+          }
+        ],
+        "action": "block",
+        "requireApproval": false,
+        "rateLimit": null,
+        "rateLimitWindow": null,
+        "conditions": null
+      }
+    ],
+    "request": {
+      "host": "httpbin.org",
+      "path": "/v1/balance",
+      "method": "GET",
+      "agentId": "agent-1",
+      "hasInjections": true,
+      "isLlmHost": false,
+      "profileId": "profile-1",
+      "injectedSecretIds": ["k1"]
+    },
+    "expected": { "action": "allow" }
+  },
+  {
+    "name": "endpoint map: a mapped connection blocks its path only",
+    "rules": [
+      {
+        "scope": "workspace",
+        "priority": 10,
+        "isDefault": false,
+        "source": "permission",
+        "name": "c1 /repos/*",
+        "identities": [{ "type": "profile", "id": "profile-1" }],
+        "targets": [
+          {
+            "kind": "connection",
+            "connectionId": "c1",
+            "provider": "github",
+            "tools": [],
+            "pathPattern": "/repos/*"
+          }
+        ],
+        "action": "block",
+        "requireApproval": false,
+        "rateLimit": null,
+        "rateLimitWindow": null,
+        "conditions": null
+      }
+    ],
+    "request": {
+      "host": "api.github.com",
+      "path": "/repos/o/r",
+      "method": "GET",
+      "agentId": "agent-1",
+      "hasInjections": true,
+      "isLlmHost": false,
+      "profileId": "profile-1",
+      "winningConnectionId": "c1"
+    },
+    "expected": { "action": "block" }
+  },
+  {
+    "name": "endpoint map: a mapped connection leaves the rest of the app",
+    "rules": [
+      {
+        "scope": "workspace",
+        "priority": 10,
+        "isDefault": false,
+        "source": "permission",
+        "name": "c1 /repos/*",
+        "identities": [{ "type": "profile", "id": "profile-1" }],
+        "targets": [
+          {
+            "kind": "connection",
+            "connectionId": "c1",
+            "provider": "github",
+            "tools": [],
+            "pathPattern": "/repos/*"
+          }
+        ],
+        "action": "block",
+        "requireApproval": false,
+        "rateLimit": null,
+        "rateLimitWindow": null,
+        "conditions": null
+      }
+    ],
+    "request": {
+      "host": "api.github.com",
+      "path": "/user",
+      "method": "GET",
+      "agentId": "agent-1",
+      "hasInjections": true,
+      "isLlmHost": false,
+      "profileId": "profile-1",
+      "winningConnectionId": "c1"
+    },
+    "expected": { "action": "allow" }
   }
 ]

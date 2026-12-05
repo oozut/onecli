@@ -74,12 +74,15 @@ fn decode_targets(
                     provider: provider.clone(),
                     tools: r.app_tools.clone(),
                     methods: MethodFilter::parse(r.method.as_deref()),
+                    path_pattern: r.path_pattern.clone(),
                 },
                 None => Target::Unresolved,
             },
             "secret" => Target::Secret {
                 id: r.secret_id.clone(),
                 host_patterns: secret_target_hosts(r, secret_hosts),
+                path_pattern: r.path_pattern.clone(),
+                method: r.method.clone(),
             },
             _ => Target::Unresolved,
         })
@@ -387,11 +390,13 @@ mod tests {
                 provider,
                 tools,
                 methods,
+                path_pattern,
             }] => {
                 assert_eq!(id, "c1");
                 assert_eq!(provider, "gmail");
                 assert!(tools.is_empty());
                 assert_eq!(*methods, MethodFilter::Any);
+                assert!(path_pattern.is_none());
             }
             other => panic!("expected a connection target, got {other:?}"),
         }

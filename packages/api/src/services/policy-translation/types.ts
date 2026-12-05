@@ -164,6 +164,12 @@ export type NewTarget =
        * Absent/empty = any method; ignored when tools are named. Mirrors
        * `Target::Connection`'s `MethodFilter`. */
       method?: string | null;
+      /** The endpoint-map narrowing: one row per operation names the path (and
+       * usually the method) it decides, so the row binds to that operation
+       * instead of the whole app. Absent = the whole app, as every row written
+       * before the map. Narrowing only ever removes matches. Mirrors
+       * `Target::Connection`'s `path_pattern`. */
+      pathPattern?: string | null;
     }
   // Step 8: a secret target gates its host — resolved (at the gateway, at connect)
   // to the secret's host pattern(s): a specific secret → its one host; a level
@@ -173,7 +179,15 @@ export type NewTarget =
   // `secretId` is the one secret a specific target names (absent for a level
   // scope). On a `permission` rule the target governs that item: it matches
   // only when the request carries that secret (`injectedSecretIds`).
-  | { kind: "secret"; hostPatterns: string[]; secretId?: string };
+  | {
+      kind: "secret";
+      hostPatterns: string[];
+      secretId?: string;
+      /** The endpoint-map narrowing (see the `connection` arm): absent = the
+       * whole host. Mirrors `Target::Secret`'s `path_pattern`/`method`. */
+      pathPattern?: string | null;
+      method?: string | null;
+    };
 
 /**
  * A translated new-model rule (a projected `PolicyRuleV2` + its identities +

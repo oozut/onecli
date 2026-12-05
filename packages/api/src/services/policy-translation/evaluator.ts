@@ -105,6 +105,7 @@ const targetMatches = (
       ) {
         return false;
       }
+      if (!narrowedTo(target.pathPattern, null, rule, request)) return false;
       if (target.tools.length === 0) {
         if (!methodAllows(target.method, request.method)) return false;
         return providerHostMatches(request.host, provider);
@@ -123,9 +124,32 @@ const targetMatches = (
         if (!(request.injectedSecretIds ?? []).includes(target.secretId))
           return false;
       }
-      return target.hostPatterns.some((h) => hostMatches(request.host, h));
+      return (
+        narrowedTo(target.pathPattern, target.method, rule, request) &&
+        target.hostPatterns.some((h) => hostMatches(request.host, h))
+      );
     }
   }
+};
+
+/** The endpoint-map narrowing a `secret`/`connection` target may carry: `true`
+ * when neither field is set (the whole host/app, as every row written before the
+ * map), else the request must hit the path/method — the same matcher a `network`
+ * target uses, so the two cannot drift. Mirrors evaluate.rs `narrows_to`. */
+const narrowedTo = (
+  pathPattern: string | null | undefined,
+  method: string | null | undefined,
+  rule: NewRule,
+  request: PolicyRequest,
+): boolean => {
+  if (pathPattern === null || pathPattern === undefined) {
+    if (method === null || method === undefined) return true;
+  }
+  return endpointMatches(request, {
+    pathPattern: pathPattern ?? "*",
+    method: method ?? null,
+    conditions: rule.conditions,
+  });
 };
 
 // Mirror of evaluate.rs `rule_matches`: a non-default rule matches only when it
