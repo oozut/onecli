@@ -15,6 +15,13 @@ vi.mock("@/lib/api/v2-org-rules", async (real) => ({
   ...(await real<typeof import("@/lib/api/v2-org-rules")>()),
   ...rulesApi,
 }));
+// The learned-paths panel reads its own module; the rules table under it is
+// the section's context, not its subject.
+const learningApi = vi.hoisted(() => ({ list: vi.fn(), accept: vi.fn() }));
+vi.mock("@/lib/api/v2-learning", async (real) => ({
+  ...(await real<typeof import("@/lib/api/v2-learning")>()),
+  ...learningApi,
+}));
 const usageApi = vi.hoisted(() => ({
   vaultNames: vi.fn(async () => [
     { id: "v1", name: "Prod" },
@@ -132,6 +139,13 @@ beforeAll(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  learningApi.list.mockResolvedValue({ data: [] });
+  learningApi.accept.mockResolvedValue({
+    id: "r9",
+    name: "Allow api.example.com/repos/*/issues",
+    action: "allow",
+    requireApproval: false,
+  });
   gate.locked = [];
   gate.guarded = [];
 });
@@ -582,5 +596,87 @@ describe("Organization rules", () => {
     );
     await waitFor(() => expect(rulesApi.update).toHaveBeenCalledTimes(1));
     expect(rulesApi.update.mock.calls[0]?.[1]).not.toHaveProperty("targets");
+  });
+
+  it("draws the paths no rule governs, and makes a rule for one in a click", async () => {
+    learningApi.list.mockResolvedValue({
+      data: [
+        {
+          key: "api.example.com /repos/*/issues",
+          host: "api.example.com",
+          pathPattern: "/repos/*/issues",
+          methods: ["GET"],
+          requests: 12,
+          distinctPaths: 4,
+          examplePath: "/repos/1/issues",
+          vaultIds: ["v1"],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: {
+            allowed: 12,
+            blocked: 0,
+            approval: 0,
+            rateLimited: 0,
+            unknown: 0,
+          },
+          suggestion: "allow",
+          governedBy: null,
+        },
+      ],
+    });
+    show([]);
+    const panel = await screen.findByText("Learned paths");
+    expect(panel).toBeTruthy();
+    expect(screen.getByText("12 requests · 4 paths · GET")).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Allow api.example.com/repos/*/issues",
+      }),
+    );
+    await waitFor(() => expect(learningApi.accept).toHaveBeenCalledTimes(1));
+    const [body] = learningApi.accept.mock.calls[0] ?? [];
+    expect(body).toMatchObject({
+      hostPattern: "api.example.com",
+      pathPattern: "/repos/*/issues",
+      action: "allow",
+      vaultIds: ["v1"],
+    });
+  });
+
+  it("draws no learned section when every path is already governed", async () => {
+    learningApi.list.mockResolvedValue({
+      data: [
+        {
+          key: "api.example.com /user",
+          host: "api.example.com",
+          pathPattern: "/user",
+          methods: ["GET"],
+          requests: 3,
+          distinctPaths: 1,
+          examplePath: "/user",
+          vaultIds: ["v1"],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: {
+            allowed: 3,
+            blocked: 0,
+            approval: 0,
+            rateLimited: 0,
+            unknown: 0,
+          },
+          suggestion: "allow",
+          governedBy: {
+            ruleId: "r1",
+            ruleName: "No deletes",
+            scope: "organization",
+            action: "allow",
+            requireApproval: false,
+          },
+        },
+      ],
+    });
+    show([]);
+    expect(await screen.findByText("No organization rules")).toBeTruthy();
+    expect(screen.queryByText("Learned paths")).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import { registerApprovalRoutes } from "./approvals";
 import { registerSourceRoutes } from "./sources";
 import { registerOrgAppRoutes } from "./org-apps";
 import { registerOrgRuleRoutes } from "./org-rules";
+import { registerLearningRoutes } from "./learning";
 import { registerSkillRoutes } from "./skill";
 import { registerAuditRoutes } from "./audit";
 import { registerOrgRoutes } from "./org";
@@ -82,6 +83,7 @@ export const createV2App = (options?: V2AppOptions) => {
   registerSourceRoutes(app);
   registerOrgAppRoutes(app);
   registerOrgRuleRoutes(app);
+  registerLearningRoutes(app);
   registerSkillRoutes(app);
   registerAuditRoutes(app);
   registerOrgRoutes(app);

@@ -19,6 +19,7 @@ import { isNotYours, requestIdOf } from "@/lib/screens/refusals";
 import { ScreenError } from "@/lib/screens/screen-error";
 import { ScreenNotFound } from "@/lib/screens/screen-not-found";
 import { ConfirmRuleChange, type RuleChange } from "./confirm-rule-change";
+import { LearnedPaths } from "./learned-paths";
 import { OrgRulesTable } from "./org-rules-table";
 import { RuleDialog } from "./rule-dialog";
 
@@ -109,6 +110,7 @@ export const OrgRulesPage = () => {
         Rules on top of every vault&apos;s permissions. The strictest one wins:
         a rule can block or ask, never allow more.
       </SettingsLine>
+      <LearnedPaths />
       {body()}
       {editing ? (
         <RuleDialog

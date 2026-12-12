@@ -28,6 +28,7 @@ import {
   orgAppSummarySchema,
 } from "@onecli/api/lib/openapi/org-apps";
 import { orgLogoSchema } from "@onecli/api/lib/openapi/org-logo";
+import { learnedPathSchema } from "@onecli/api/lib/openapi/learning";
 import { orgRuleSchema } from "@onecli/api/lib/openapi/org-rules";
 import {
   permissionsSchema,
@@ -66,6 +67,7 @@ const READ: Record<string, z.ZodType> = {
   deviceSchema,
   machineSchema,
   keySchema,
+  learnedPathSchema,
   orgAppSchema,
   orgAppSummarySchema,
   orgRuleSchema,
