@@ -36,6 +36,7 @@ import {
   orgAppSummarySchema,
 } from "@onecli/api/lib/openapi/org-apps";
 import { orgLogoSchema } from "@onecli/api/lib/openapi/org-logo";
+import { learnedPathSchema } from "@onecli/api/lib/openapi/learning";
 import {
   orgMcpAppChangeSchema,
   orgMcpAppSchema,
@@ -91,6 +92,7 @@ const READ: Record<string, z.ZodType> = {
   deviceSchema,
   machineSchema,
   keySchema,
+  learnedPathSchema,
   llmKeyOrderSchema,
   llmKeyOrderServiceSchema,
   llmKeyRestSchema,

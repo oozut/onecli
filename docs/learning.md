@@ -1,0 +1,95 @@
+# Learning
+
+OneCLI already writes down every request an agent makes in the gateway's
+request log — the rows the **Activity** screen draws. Learning reads that
+log and answers a narrower question: **which paths do the agents actually
+use, and which of them does no rule decide yet?**
+
+The answer is a list of _learned paths_ on **Settings → Organization →
+Rules**. Each one can be accepted in a click, which writes an ordinary
+organization rule. Nothing else changes: a suggestion only becomes what the
+gateway enforces when a rule is written for it.
+
+## What it reads
+
+| What                                     | Where it comes from                                   |
+| ---------------------------------------- | ----------------------------------------------------- |
+| Method, host, path, outcome, time, vault | `request_logs` — the Activity rows                    |
+| The rules enforced right now             | The gateway's own rule load (enabled, published)      |
+| The match itself                         | `pathMatches` / `hostMatches`, the gateway's matchers |
+
+It never reads a header, a body or a credential. Those are not in the log
+either. Learning adds no collection of its own and no gateway code: it is a
+read of what was already kept.
+
+The read is fenced by the same check as the Activity screen: an admin learns
+from the vaults they can read, and from nothing else. The span is 30 days by
+default and 90 at most, over the newest 20,000 rows — enough to describe
+current usage without an unbounded query.
+
+## How a pattern is formed
+
+A month of requests to `GET /repos/acme/issues/1`, `/repos/acme/issues/2`, …
+is one learned path, not one per issue. Each path segment that is an id is
+replaced with `*`:
+
+- all digits — `12345`;
+- a UUID, a commit hash or another long hex blob;
+- a date — `2026-01-01`;
+- a long opaque token — 16 characters or more with both letters and digits.
+
+Everything else stays literal. `v1`, `repos`, `issues`, `acme` are words,
+not ids, and a rule for them should say so.
+
+A volatile **last** segment keeps its depth by ending the pattern in a
+slash: `/repos/acme/issues/1` becomes `/repos/acme/issues/*/`. A bare
+trailing `*` would match deeper paths as well; the slash is what pins it.
+This is the same `*` language the Rules screen takes, and the same matcher
+the gateway enforces.
+
+Paths that form no pattern — a host root, or only wildcards — are not
+learned: that is a whole host, not a path.
+
+## Governed, or a suggestion
+
+A learned path is **governed** when one enforced rule decides _every_ path
+the pattern was built from: its host pattern matches the host, its method
+(when it names one) matches every method seen, and its path pattern matches
+every sampled path. A rule that covers only part of the pattern does not
+hide the rest.
+
+Only ungoverned paths are offered as suggestions, ungoverned first and
+busiest first.
+
+## What a suggestion proposes
+
+- **Allow** — a read that already flowed. Accepting it states the access as
+  a rule instead of leaving it to a broader permission.
+- **Ask first** — a path that waited for a person, or that carries a write
+  (`POST`, `PUT`, `PATCH`, `DELETE`).
+
+Every suggestion can be accepted as **Allow**, **Ask first** or **Never**;
+the proposal is a default, not a decision.
+
+## Accepting one
+
+Accepting a suggestion writes an organization rule with a network target:
+
+```
+host     api.example.com
+path     /repos/*/issues
+action   allow | allow + require approval | block
+```
+
+It is narrowed to the vaults the path was seen on, so learning one vault's
+traffic does not open a path for the whole organization. The rule is an
+ordinary one — it appears in the rules table, can be edited or deleted
+there, is audited (`learned: true` in the audit metadata), and is enforced
+when the call returns.
+
+## Turning it off
+
+There is nothing to turn off. Learning does not observe, intercept or store
+anything on its own: it is a read of the existing request log, shown to
+admins. Ignore the section and it does nothing. Delete the rules it wrote
+like any other rule.
