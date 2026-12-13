@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Check, Hand, Radar } from "lucide-react";
+import { Ban, Check, Download, Hand, Radar, Upload } from "lucide-react";
 import { Badge } from "@onecli/ui/components/badge";
 import { Button } from "@onecli/ui/components/button";
 import { Skeleton } from "@onecli/ui/components/skeleton";
@@ -14,9 +14,32 @@ import {
   TableRow,
 } from "@onecli/ui/components/table";
 import { newIdempotencyKey } from "@/lib/api/idempotency-key";
-import type { LearnedPath, LearnedPathAction } from "@/lib/api/v2-learning";
-import { useAcceptLearnedPath, useLearnedPaths } from "@/hooks/use-v2-learning";
+import type {
+  LearnedPath,
+  LearnedPathAction,
+  LearningDocument,
+} from "@/lib/api/v2-learning";
+import {
+  useAcceptLearnedPath,
+  useExportLearning,
+  useLearnedPaths,
+} from "@/hooks/use-v2-learning";
 import { requestIdOf } from "@/lib/screens/refusals";
+import { ImportLearningDialog } from "./learning-import";
+
+/** The file an export writes, named after the day it was taken. */
+const download = (document: LearningDocument) => {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(document, null, 2)], {
+      type: "application/json",
+    }),
+  );
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = `onecli-learning-${document.exportedAt.slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+};
 
 /** How many suggestions are drawn: the busiest ungoverned paths. */
 const SHOWN = 8;
@@ -103,23 +126,25 @@ const Actions = ({
 export const LearnedPaths = () => {
   const learned = useLearnedPaths({ days: DAYS });
   const accept = useAcceptLearnedPath();
+  const exportLearning = useExportLearning();
   const [busy, setBusy] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
-  if (learned.isPending) {
-    return (
-      <div className="flex flex-col gap-2" aria-busy="true">
-        <span className="sr-only">Loading the learned paths</span>
-        <Skeleton className="h-24 w-full" />
-      </div>
-    );
-  }
-
-  if (learned.isError) return null;
-
-  const suggestions = learned.data.data
+  const suggestions = (learned.data?.data ?? [])
     .filter((path) => path.governedBy === null)
     .slice(0, SHOWN);
-  if (suggestions.length === 0) return null;
+
+  const takeExport = async () => {
+    setTransferError(null);
+    try {
+      download(await exportLearning.mutateAsync({ days: DAYS }));
+    } catch (failure) {
+      setTransferError(
+        failure instanceof Error ? failure.message : "Export failed.",
+      );
+    }
+  };
 
   const take = (path: LearnedPath, action: LearnedPathAction) => {
     setBusy(path.key);
@@ -139,73 +164,118 @@ export const LearnedPaths = () => {
 
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-start gap-3">
-        <Radar aria-hidden="true" className="text-muted-foreground mt-0.5" />
-        <div className="flex flex-col gap-0.5">
-          <h2 className="font-medium">Learned paths</h2>
-          <p className="text-muted-foreground text-xs">
-            The paths agents requested over the last {DAYS} days, as patterns.
-            None of these has a rule yet: accept one to make it a rule.
-          </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Radar aria-hidden="true" className="text-muted-foreground mt-0.5" />
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-medium">Learned paths</h2>
+            <p className="text-muted-foreground text-xs">
+              The paths agents requested over the last {DAYS} days, as patterns.
+              None of these has a rule yet: accept one to make it a rule, or
+              keep the whole span in a file.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={exportLearning.isPending || learned.isError}
+            onClick={() => void takeExport()}
+          >
+            <Download aria-hidden="true" />
+            Export
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setImporting(true)}
+          >
+            <Upload aria-hidden="true" />
+            Import
+          </Button>
         </div>
       </div>
-      <div className="bg-card rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Path</TableHead>
-              <TableHead>Seen</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead className="w-56 pr-4">
-                <span className="sr-only">Turn into a rule</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {suggestions.map((path) => {
-              const outcome = outcomeLine(path);
-              return (
-                <TableRow key={path.key}>
-                  <TableCell className="max-w-80 pl-4">
-                    <span
-                      className="block truncate font-mono text-xs"
-                      title={`${path.host}${path.pathPattern}`}
-                    >
-                      <span className="text-muted-foreground">{path.host}</span>
-                      {path.pathPattern}
-                    </span>
-                    <span
-                      className="text-muted-foreground block truncate text-xs"
-                      title={path.examplePath}
-                    >
-                      e.g. {path.examplePath}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {seenLine(path)}
-                    <span className="text-muted-foreground block">
-                      last {since(path.lastSeenAt)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {outcome === null ? (
-                      <Badge variant="allow">
-                        <Check aria-hidden="true" />
-                        All allowed
-                      </Badge>
-                    ) : (
-                      outcome
-                    )}
-                  </TableCell>
-                  <TableCell className="pr-4">
-                    <Actions path={path} busy={busy} onTake={take} />
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      {transferError === null ? null : (
+        <p className="text-destructive text-xs" role="alert">
+          {transferError}
+        </p>
+      )}
+      {learned.isPending ? (
+        <div className="flex flex-col gap-2" aria-busy="true">
+          <span className="sr-only">Loading the learned paths</span>
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : learned.isError ? (
+        <p className="text-muted-foreground text-xs">
+          The learned paths could not be read. Import and export are still
+          available.
+        </p>
+      ) : suggestions.length === 0 ? (
+        <p className="text-muted-foreground text-xs">
+          No ungoverned paths in the last {DAYS} days.
+        </p>
+      ) : (
+        <div className="bg-card rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">Path</TableHead>
+                <TableHead>Seen</TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead className="w-56 pr-4">
+                  <span className="sr-only">Turn into a rule</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {suggestions.map((path) => {
+                const outcome = outcomeLine(path);
+                return (
+                  <TableRow key={path.key}>
+                    <TableCell className="max-w-80 pl-4">
+                      <span
+                        className="block truncate font-mono text-xs"
+                        title={`${path.host}${path.pathPattern}`}
+                      >
+                        <span className="text-muted-foreground">
+                          {path.host}
+                        </span>
+                        {path.pathPattern}
+                      </span>
+                      <span
+                        className="text-muted-foreground block truncate text-xs"
+                        title={path.examplePath}
+                      >
+                        e.g. {path.examplePath}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      {seenLine(path)}
+                      <span className="text-muted-foreground block">
+                        last {since(path.lastSeenAt)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {outcome === null ? (
+                        <Badge variant="allow">
+                          <Check aria-hidden="true" />
+                          All allowed
+                        </Badge>
+                      ) : (
+                        outcome
+                      )}
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <Actions path={path} busy={busy} onTake={take} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       {accept.isError ? (
         <p className="text-destructive text-xs" role="alert">
           Could not make that rule: {accept.error.message}
@@ -214,6 +284,7 @@ export const LearnedPaths = () => {
             : ` (request ${requestIdOf(accept.error)})`}
         </p>
       ) : null}
+      <ImportLearningDialog open={importing} onOpenChange={setImporting} />
     </section>
   );
 };

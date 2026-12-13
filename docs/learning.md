@@ -87,6 +87,54 @@ ordinary one — it appears in the rules table, can be edited or deleted
 there, is audited (`learned: true` in the audit metadata), and is enforced
 when the call returns.
 
+## Export and import
+
+The panel's **Export** writes the whole span as a JSON document; **Import**
+reads one. The file is the learned paths in the API's own shape, plus the one
+thing an observation cannot know — the control chosen for each path:
+
+```json
+{
+  "schema": "onecli.learning/v1",
+  "exportedAt": "2026-12-12T21:00:00.000Z",
+  "paths": [
+    {
+      "host": "api.example.com",
+      "pathPattern": "/repos/*/issues",
+      "methods": ["GET"],
+      "requests": 12,
+      "firstSeenAt": "2026-11-14T09:00:00.000Z",
+      "lastSeenAt": "2026-12-12T18:22:00.000Z",
+      "control": {
+        "action": "ask",
+        "rateLimit": null,
+        "vaultSlugs": ["default"]
+      }
+    }
+  ],
+  "omitted": []
+}
+```
+
+`control.action` is `allow`, `ask` or `deny`, and `rateLimit` is `{ "count": N,
+"window": "minute" | "hour" | "day" }` on an allow (ask is an allow that waits).
+Vaults are named by their **slug**, the only vault name that means something in
+another deployment. A path seen on a vault with no slug cannot be named
+portably, so it is listed under `omitted` instead of being silently widened.
+
+An import **only creates rules**. It never edits, deletes or widens one:
+
+- it previews first — the API's default is a dry run, and the panel always
+  previews before Apply;
+- a rule that already exists (same host, path, action, limit and vaults) is
+  reported as `exists` and nothing is written, so re-importing a file is safe;
+- an unknown vault slug, a limit on a deny, or a rule the deployment refuses is
+  reported as `invalid` with its reason, per path — the rest still apply;
+- at most 200 paths per document.
+
+A typical use: export on a test deployment, edit `control.action` for the paths
+that should tighten, and import on production.
+
 ## Turning it off
 
 There is nothing to turn off. Learning does not observe, intercept or store

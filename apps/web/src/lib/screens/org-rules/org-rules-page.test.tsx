@@ -625,9 +625,8 @@ describe("Organization rules", () => {
       ],
     });
     show([]);
-    const panel = await screen.findByText("Learned paths");
-    expect(panel).toBeTruthy();
-    expect(screen.getByText("12 requests · 4 paths · GET")).toBeTruthy();
+    expect(await screen.findByText("Learned paths")).toBeTruthy();
+    expect(await screen.findByText("12 requests · 4 paths · GET")).toBeTruthy();
     await userEvent.click(
       screen.getByRole("button", {
         name: "Allow api.example.com/repos/*/issues",
@@ -643,7 +642,7 @@ describe("Organization rules", () => {
     });
   });
 
-  it("draws no learned section when every path is already governed", async () => {
+  it("draws no suggestion row when every path is already governed", async () => {
     learningApi.list.mockResolvedValue({
       data: [
         {
@@ -677,6 +676,9 @@ describe("Organization rules", () => {
     });
     show([]);
     expect(await screen.findByText("No organization rules")).toBeTruthy();
-    expect(screen.queryByText("Learned paths")).toBeNull();
+    expect(
+      await screen.findByText("No ungoverned paths in the last 30 days."),
+    ).toBeTruthy();
+    expect(screen.queryByText("12 requests · 4 paths · GET")).toBeNull();
   });
 });
