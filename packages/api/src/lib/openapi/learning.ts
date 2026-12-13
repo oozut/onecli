@@ -5,8 +5,12 @@ import { networkHostPatternShapeError } from "../../validations/secret";
 import { ServiceError } from "../../services/errors";
 import {
   LEARNING_DEFAULT_DAYS,
+  LEARNING_DOCUMENT_SCHEMA,
+  LEARNING_IMPORT_MAX,
   LEARNING_MAX_DAYS,
   acceptLearnedPath,
+  exportLearnedPaths,
+  importLearnedPaths,
   learnedPathsFor,
 } from "../../services/learning/learning-service";
 import { v2Route } from "./route";
@@ -189,6 +193,131 @@ export const acceptLearnedPathRoute = v2Route({
   },
 });
 
+/**
+ * The control a document carries for one path: what the rule should do, and
+ * — for an allow — how many requests it takes. It names vaults by slug, which
+ * is the only vault name that is portable between deployments.
+ */
+export const learningControlSchema = z
+  .object({
+    action: z.enum(["allow", "ask", "deny"]).openapi({
+      description:
+        "allow: the path goes through; ask: it waits for a person; deny: it is refused.",
+    }),
+    rateLimit: z
+      .object({
+        count: z.number().int().min(1).max(1_000_000),
+        window: z.enum(["minute", "hour", "day"]),
+      })
+      .nullable()
+      .openapi({ description: '"N per window" on an allow. Never on a deny.' }),
+    vaultSlugs: z.array(z.string().min(1).max(200)).min(1).max(100).openapi({
+      description: "The vaults the rule is narrowed to. Never empty.",
+    }),
+  })
+  .openapi("LearningControl");
+
+/** One learned path as a document carries it: the API's fields, plus control. */
+export const learningExportPathSchema = learnedPathSchema
+  .omit({ key: true, suggestion: true, governedBy: true, vaultIds: true })
+  .extend({ control: learningControlSchema })
+  .openapi("LearningExportPath");
+
+/** A path the export could not name portably, and why. */
+export const omittedLearnedPathSchema = z
+  .object({
+    host: z.string(),
+    pathPattern: z.string(),
+    reason: z.enum(["vault-without-slug"]),
+  })
+  .openapi("OmittedLearnedPath");
+
+/** The file's whole shape. `schema` marks the format and its version. */
+export const learningDocumentSchema = z
+  .object({
+    schema: z.literal(LEARNING_DOCUMENT_SCHEMA),
+    exportedAt: z.string().openapi({ description: "ISO 8601." }),
+    paths: z.array(learningExportPathSchema).max(1000),
+    omitted: z.array(omittedLearnedPathSchema),
+  })
+  .openapi("LearningDocument");
+
+const importBodySchema = z
+  .object({
+    dryRun: z.boolean().optional().openapi({
+      description:
+        "Preview the outcome and write nothing. This is the default.",
+    }),
+    document: learningDocumentSchema,
+  })
+  .openapi("ImportLearningDocument");
+
+const importOutcomeSchema = z
+  .object({
+    index: z.number().int(),
+    host: z.string(),
+    pathPattern: z.string(),
+    action: z.enum(["allow", "ask", "deny"]),
+    outcome: z.enum(["create", "exists", "invalid"]),
+    reason: z.string().optional(),
+    ruleId: z.string().optional(),
+  })
+  .openapi("LearningImportOutcome");
+
+const importAnswerSchema = z
+  .object({
+    dryRun: z.boolean(),
+    entries: z.array(importOutcomeSchema),
+    created: z.number().int(),
+    skipped: z.number().int(),
+    invalid: z.number().int(),
+  })
+  .openapi("LearningImportAnswer");
+
+export const exportLearnedPathsRoute = v2Route({
+  method: "get",
+  path: "/org/learning/export",
+  ...shared,
+  summary: "Export learned paths",
+  description:
+    "The learned paths of the span as a portable document: the API's fields, plus the control each path proposes and the vaults it was seen on, by slug. A path seen on a vault without a slug is listed under `omitted`.",
+  request: { query: learnQuerySchema },
+  responses: {
+    200: {
+      description: "The learning document.",
+      content: { "application/json": { schema: learningDocumentSchema } },
+    },
+    403: errorJson("You cannot use the vault in ?vault=."),
+    404: errorJson("No such vault in this organization."),
+  },
+});
+
+export const importLearnedPathsRoute = v2Route({
+  method: "post",
+  path: "/org/learning/import",
+  ...shared,
+  summary: "Import learned paths as rules",
+  description: `Applies a learning document as organization rules, narrowed to the vaults it names. Writes nothing unless dryRun is false. A rule that already exists is skipped; a path whose vault slug is unknown, or whose control is impossible, is refused with its reason. At most ${LEARNING_IMPORT_MAX} paths.`,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: importBodySchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "What each path did, or would do.",
+      content: { "application/json": { schema: importAnswerSchema } },
+    },
+    403: errorJson(
+      "You may not change this organization's rules, or an action the rule uses is not available to it.",
+    ),
+    422: errorJson(
+      "The file is not a learning document, carries no paths, or carries more than the limit.",
+    ),
+  },
+});
+
 export const registerLearningRoutes = (app: OpenAPIHono<ApiEnv>) => {
   app.openapi(listLearnedPathsRoute, async (c) => {
     const auth = c.get("auth");
@@ -229,5 +358,35 @@ export const registerLearningRoutes = (app: OpenAPIHono<ApiEnv>) => {
       },
       201,
     );
+  });
+
+  app.openapi(exportLearnedPathsRoute, async (c) => {
+    const auth = c.get("auth");
+    const query = c.req.valid("query");
+    const document = await exportLearnedPaths(auth, {
+      vaultId: query.vault,
+      days: query.days,
+    });
+    return c.json(
+      {
+        ...document,
+        exportedAt: document.exportedAt.toISOString(),
+        paths: document.paths.map((path) => ({
+          ...path,
+          firstSeenAt: path.firstSeenAt.toISOString(),
+          lastSeenAt: path.lastSeenAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.openapi(importLearnedPathsRoute, async (c) => {
+    const auth = c.get("auth");
+    const body = c.req.valid("json");
+    const answer = await importLearnedPaths(auth, body.document, {
+      dryRun: body.dryRun ?? true,
+    });
+    return c.json(answer, 200);
   });
 };

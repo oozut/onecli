@@ -20,13 +20,16 @@ const USERS = [OWNER, OTHER];
 const V1 = `${P}v1`;
 const V2 = `${P}v2`;
 const OV = `${P}ov`;
-const VAULTS = [V1, V2, OV];
+const V3 = `${P}v3`;
+const VAULTS = [V1, V2, OV, V3];
 
 type Db = typeof import("@onecli/db").db;
 type Auth = import("../../providers/types.js").AuthContext;
 let db: Db;
 let learnedPathsFor: typeof import("../../services/learning/learning-service.js").learnedPathsFor;
 let acceptLearnedPath: typeof import("../../services/learning/learning-service.js").acceptLearnedPath;
+let exportLearnedPaths: typeof import("../../services/learning/learning-service.js").exportLearnedPaths;
+let importLearnedPaths: typeof import("../../services/learning/learning-service.js").importLearnedPaths;
 
 const owner: Auth = {
   userId: OWNER,
@@ -89,8 +92,12 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
         },
       },
     );
-    ({ learnedPathsFor, acceptLearnedPath } =
-      await import("../../services/learning/learning-service.js"));
+    ({
+      learnedPathsFor,
+      acceptLearnedPath,
+      exportLearnedPaths,
+      importLearnedPaths,
+    } = await import("../../services/learning/learning-service.js"));
   });
 
   const clean = async () => {
@@ -149,6 +156,7 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
         data: {
           id,
           name: id,
+          slug: id,
           organizationId: org,
           accessProfile: vaultAccessProfileCreate(org),
         },
@@ -256,5 +264,178 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
         vaultIds: [OV],
       }),
     ).rejects.toThrow();
+  });
+
+  describe("export and import (real PostgreSQL)", () => {
+    type LearningControl =
+      import("../../services/learning/learning-service.js").LearningControl;
+
+    const control = (over: Partial<LearningControl> = {}): LearningControl => ({
+      action: "ask",
+      rateLimit: null,
+      vaultSlugs: [V1],
+      ...over,
+    });
+
+    const path = (
+      over: { pathPattern?: string; control?: LearningControl } = {},
+    ) => ({
+      host: "api.example.com",
+      pathPattern: "/repos/*/issues",
+      methods: ["GET"],
+      requests: 3,
+      distinctPaths: 1,
+      examplePath: "/repos/1/issues",
+      firstSeenAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+      results: {
+        allowed: 3,
+        blocked: 0,
+        approval: 0,
+        rateLimited: 0,
+        unknown: 0,
+      },
+      control: control(),
+      ...over,
+    });
+
+    const document = (paths: ReturnType<typeof path>[]) => ({
+      schema: "onecli.learning/v1",
+      exportedAt: new Date().toISOString(),
+      paths,
+      omitted: [],
+    });
+
+    it("exports the span as a document, naming the vaults by slug", async () => {
+      await db.requestLog.createMany({
+        data: [log(V1, "/repos/1/issues"), log(V1, "/repos/2/issues")],
+      });
+      const exported = await exportLearnedPaths(owner, {});
+      expect(exported.schema).toBe("onecli.learning/v1");
+      expect(exported.omitted).toEqual([]);
+      const entry = exported.paths.find(
+        (one) => one.pathPattern === "/repos/*/issues",
+      );
+      expect(entry?.control).toEqual({
+        action: "ask",
+        rateLimit: null,
+        vaultSlugs: [V1],
+      });
+      expect(entry?.requests).toBe(2);
+    });
+
+    it("lists a path whose vault has no slug as omitted, never as org-wide", async () => {
+      const { vaultAccessProfileCreate } =
+        await import("../../services/access-profile-service.js");
+      await db.workspace.create({
+        data: {
+          id: V3,
+          name: "no slug",
+          organizationId: ORG,
+          accessProfile: vaultAccessProfileCreate(ORG),
+        },
+      });
+      await db.requestLog.createMany({ data: [log(V3, "/private/1")] });
+      const exported = await exportLearnedPaths(owner, {});
+      expect(
+        exported.omitted.find((one) => one.pathPattern === "/private/*/"),
+      ).toMatchObject({ reason: "vault-without-slug" });
+      expect(
+        exported.paths.some((one) => one.pathPattern === "/private/*/"),
+      ).toBe(false);
+    });
+
+    it("previews an import and writes nothing, then applies it once", async () => {
+      const doc = document([path()]);
+      const preview = await importLearnedPaths(owner, doc, { dryRun: true });
+      expect(preview).toMatchObject({ dryRun: true, created: 1, invalid: 0 });
+      expect(
+        await db.policyRuleV2.count({ where: { organizationId: ORG } }),
+      ).toBe(0);
+
+      const applied = await importLearnedPaths(owner, doc, { dryRun: false });
+      expect(applied).toMatchObject({ dryRun: false, created: 1, invalid: 0 });
+      const rule = await db.policyRuleV2.findFirst({
+        where: {
+          organizationId: ORG,
+          status: "published",
+          enabled: true,
+          isDefault: false,
+        },
+        include: { targets: true, identities: true },
+      });
+      expect(rule?.action).toBe("allow");
+      expect(rule?.requireApproval).toBe(true);
+      expect(rule?.targets[0]).toMatchObject({
+        kind: "network",
+        hostPattern: "api.example.com",
+        pathPattern: "/repos/*/issues",
+      });
+      expect(rule?.identities).toHaveLength(1);
+
+      // The same document again: its rule exists, so nothing is written.
+      const again = await importLearnedPaths(owner, doc, { dryRun: false });
+      expect(again).toMatchObject({ created: 0, skipped: 1, invalid: 0 });
+      expect(
+        await db.policyRuleV2.count({
+          where: {
+            organizationId: ORG,
+            status: "published",
+            isDefault: false,
+          },
+        }),
+      ).toBe(1);
+    });
+
+    it("keeps a limit on an allow, and refuses a limit on a deny", async () => {
+      const limited = await importLearnedPaths(
+        owner,
+        document([
+          path({
+            pathPattern: "/limited",
+            control: control({
+              action: "allow",
+              rateLimit: { count: 10, window: "hour" },
+            }),
+          }),
+        ]),
+        { dryRun: false },
+      );
+      expect(limited).toMatchObject({ created: 1, invalid: 0 });
+      const rule = await db.policyRuleV2.findFirst({
+        where: { organizationId: ORG, name: { contains: "/limited" } },
+      });
+      expect(rule?.rateLimit).toBe(10);
+      expect(rule?.rateLimitWindow).toBe("hour");
+
+      const refused = await importLearnedPaths(
+        owner,
+        document([
+          path({
+            pathPattern: "/never",
+            control: control({
+              action: "deny",
+              rateLimit: { count: 5, window: "minute" },
+            }),
+          }),
+        ]),
+        { dryRun: false },
+      );
+      expect(refused.invalid).toBe(1);
+      expect(refused.entries[0]?.reason).toContain("rate limit");
+    });
+
+    it("refuses a path whose vault slug is not this organization's", async () => {
+      const answer = await importLearnedPaths(
+        owner,
+        document([path({ control: control({ vaultSlugs: ["not-a-vault"] }) })]),
+        { dryRun: false },
+      );
+      expect(answer.invalid).toBe(1);
+      expect(answer.entries[0]?.reason).toContain("not-a-vault");
+      expect(
+        await db.policyRuleV2.count({ where: { organizationId: ORG } }),
+      ).toBe(0);
+    });
   });
 });
