@@ -38,7 +38,9 @@ const download = (document: LearningDocument) => {
   link.href = url;
   link.download = `onecli-learning-${document.exportedAt.slice(0, 10)}.json`;
   link.click();
-  URL.revokeObjectURL(url);
+  // Revoked once the click has been handled; revoking synchronously can
+  // cancel the download in Firefox and Safari.
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
 /** How many suggestions are drawn: the busiest ungoverned paths. */
@@ -124,8 +126,8 @@ const Actions = ({
  * rule, narrowed to the vaults the path was seen on — so what was learned
  * becomes what the gateway enforces.
  *
- * The section draws nothing until there is something to suggest: an empty or
- * fully governed log leaves the rules table as it was.
+ * The section always draws its header and the Export/Import controls; the
+ * suggestion table appears only when there is an ungoverned path.
  */
 export const LearnedPaths = () => {
   const learned = useLearnedPaths({ days: DAYS });
@@ -135,9 +137,10 @@ export const LearnedPaths = () => {
   const [importing, setImporting] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
 
-  const suggestions = (learned.data?.data ?? [])
-    .filter((path) => path.governedBy === null)
-    .slice(0, SHOWN);
+  const ungoverned = (learned.data?.data ?? []).filter(
+    (path) => path.governedBy === null,
+  );
+  const suggestions = ungoverned.slice(0, SHOWN);
 
   const takeExport = async () => {
     setTransferError(null);
@@ -184,7 +187,7 @@ export const LearnedPaths = () => {
           <Button
             variant="outline"
             size="sm"
-            disabled={exportLearning.isPending || learned.isError}
+            disabled={exportLearning.isPending}
             onClick={() => void takeExport()}
           >
             <Download aria-hidden="true" />

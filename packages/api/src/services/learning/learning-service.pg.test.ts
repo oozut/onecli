@@ -481,6 +481,78 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
       ]);
     });
 
+    it("refuses an entry the rule model refutes, per entry, and writes none", async () => {
+      const relative = path({ pathPattern: "repos" });
+      const badHost = { ...path(), host: "*.example.*" };
+      const hostWideDeny = path({
+        pathPattern: "/*",
+        control: control({ action: "deny" }),
+      });
+      const answer = await importLearnedPaths(
+        owner,
+        document([relative, badHost, hostWideDeny]),
+        { dryRun: false },
+      );
+      expect(answer).toMatchObject({ created: 0, skipped: 0, invalid: 3 });
+      expect(answer.entries.map((one) => one.reason)).toEqual([
+        "A path pattern starts with /.",
+        expect.stringContaining("literal domain"),
+        "Blocking every path of a host needs the Rules screen.",
+      ]);
+      expect(
+        await db.policyRuleV2.count({
+          where: { organizationId: ORG, isDefault: false },
+        }),
+      ).toBe(0);
+    });
+
+    it("collapses repeated vault slugs, so a re-import creates nothing", async () => {
+      const doc = document([
+        path({ control: control({ vaultSlugs: [V1, V1] }) }),
+      ]);
+      const first = await importLearnedPaths(owner, doc, { dryRun: false });
+      expect(first).toMatchObject({ created: 1, skipped: 0, invalid: 0 });
+      const second = await importLearnedPaths(owner, doc, { dryRun: false });
+      expect(second).toMatchObject({ created: 0, skipped: 1, invalid: 0 });
+      expect(
+        await db.policyRuleV2.count({
+          where: { organizationId: ORG, status: "published", isDefault: false },
+        }),
+      ).toBe(1);
+    });
+
+    it("does not treat a method-narrowed rule as the same rule", async () => {
+      const { createPolicyRule } =
+        await import("../../services/policy-service.js");
+      const { profileIdsOfVaults } =
+        await import("../../services/rule-vault-identities.js");
+      const profileIds = await profileIdsOfVaults(ORG, [V1]);
+      await createPolicyRule(
+        { organizationId: ORG },
+        {
+          name: "GET only",
+          action: "allow",
+          targets: [
+            {
+              kind: "network",
+              hostPattern: "api.example.com",
+              pathPattern: "/repos/*/issues",
+              method: "GET",
+            },
+          ],
+        },
+        OWNER,
+        undefined,
+        { profileIds },
+      );
+      const preview = await importLearnedPaths(
+        owner,
+        document([path({ control: control({ action: "ask" }) })]),
+        { dryRun: true },
+      );
+      expect(preview).toMatchObject({ created: 1, skipped: 0, invalid: 0 });
+    });
+
     it("governs a path from a workspace rule on any vault, past twenty", async () => {
       const { vaultAccessProfileCreate } =
         await import("../../services/access-profile-service.js");

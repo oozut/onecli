@@ -11,6 +11,7 @@ import {
   loadRulesForSimulation,
   loadWorkspaceRulesForSimulation,
 } from "../policy-simulate/load-rules";
+import { networkHostPatternShapeError } from "../../validations/secret";
 import { createPolicyRule } from "../policy-service";
 import { profileIdsOfVaults } from "../rule-vault-identities";
 import { readableVaultIds } from "../vault-activity-service";
@@ -184,6 +185,23 @@ export const acceptLearnedPath = async (
   auth: AuthContext,
   input: AcceptLearnedPathInput,
 ) => {
+  // Every caller (the accept route, an import document) goes through the
+  // same checks the route's schema applies: a host pattern the matcher
+  // cannot honour, a path that is not rooted, or a host-wide deny are all
+  // refused here, not only at the HTTP edge.
+  const hostProblem = networkHostPatternShapeError(input.hostPattern);
+  if (hostProblem !== null) {
+    throw new ServiceError("UNPROCESSABLE", hostProblem);
+  }
+  if (!input.pathPattern.startsWith("/")) {
+    throw new ServiceError("UNPROCESSABLE", "A path pattern starts with /.");
+  }
+  if (input.action === "block" && input.pathPattern === "/*") {
+    throw new ServiceError(
+      "UNPROCESSABLE",
+      "Blocking every path of a host needs the Rules screen.",
+    );
+  }
   const vaultIds = input.vaultIds ?? [];
   const profileIds = await profileIdsOfVaults(auth.organizationId, vaultIds);
   const name = input.name?.trim() || learnedRuleName(input);
@@ -411,6 +429,7 @@ const fingerprintOf = (
   control: Pick<LearningControl, "action" | "rateLimit">,
   slugs: readonly string[],
   requireApproval: boolean,
+  { method, conditional }: { method: string | null; conditional: boolean },
 ): string =>
   [
     host,
@@ -419,7 +438,11 @@ const fingerprintOf = (
     requireApproval ? "ask" : "",
     control.rateLimit?.count ?? "",
     control.rateLimit?.window ?? "",
-    [...slugs].sort().join(","),
+    // A rule narrowed by method or by body conditions is not the same rule
+    // as an unconditional import: the fingerprint must say so.
+    method ?? "",
+    conditional ? "cond" : "",
+    [...new Set(slugs)].sort().join(","),
   ].join("|");
 
 /**
@@ -503,6 +526,10 @@ const enforcedFingerprints = async (
           },
           ruleSlugs,
           rule.requireApproval,
+          {
+            method: target.method,
+            conditional: rule.conditions !== null,
+          },
         ),
       );
     }
@@ -578,7 +605,8 @@ export const importLearnedPaths = async (
       invalid += 1;
       continue;
     }
-    const unknown = path.control.vaultSlugs.find((slug) => !idOfSlug.has(slug));
+    const vaultSlugs = [...new Set(path.control.vaultSlugs)];
+    const unknown = vaultSlugs.find((slug) => !idOfSlug.has(slug));
     if (unknown !== undefined) {
       entries.push({
         ...base,
@@ -593,8 +621,9 @@ export const importLearnedPaths = async (
       path.host,
       path.pathPattern,
       path.control,
-      path.control.vaultSlugs,
+      vaultSlugs,
       requireApproval,
+      { method: null, conditional: false },
     );
     if (existing.has(fingerprint)) {
       entries.push({ ...base, outcome: "exists" });
@@ -608,9 +637,7 @@ export const importLearnedPaths = async (
       continue;
     }
 
-    const vaultIds = path.control.vaultSlugs.map(
-      (slug) => idOfSlug.get(slug) as string,
-    );
+    const vaultIds = vaultSlugs.map((slug) => idOfSlug.get(slug) as string);
     try {
       const rule = await acceptLearnedPath(auth, {
         hostPattern: path.host,

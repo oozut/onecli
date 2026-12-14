@@ -248,7 +248,7 @@ const importBodySchema = z
   })
   .openapi("ImportLearningDocument");
 
-const importOutcomeSchema = z
+export const importOutcomeSchema = z
   .object({
     index: z.number().int(),
     host: z.string(),
@@ -260,7 +260,7 @@ const importOutcomeSchema = z
   })
   .openapi("LearningImportOutcome");
 
-const importAnswerSchema = z
+export const importAnswerSchema = z
   .object({
     dryRun: z.boolean(),
     entries: z.array(importOutcomeSchema),

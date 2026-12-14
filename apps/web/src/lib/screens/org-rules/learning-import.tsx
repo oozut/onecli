@@ -115,6 +115,8 @@ export const ImportLearningDialog = ({
             aria-label="Learning document"
             onChange={(event) => {
               const file = event.target.files?.[0];
+              // Cleared so choosing the same file again fires onChange.
+              event.target.value = "";
               if (file) void read(file);
             }}
           />
@@ -158,6 +160,11 @@ export const ImportLearningDialog = ({
                       </span>
                     </li>
                   ))}
+                  {refusals.length > 10 ? (
+                    <li className="text-muted-foreground text-xs">
+                      … and {refusals.length - 10} more refused.
+                    </li>
+                  ) : null}
                 </ul>
               ) : null}
             </div>
