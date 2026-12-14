@@ -21,7 +21,12 @@ const V1 = `${P}v1`;
 const V2 = `${P}v2`;
 const OV = `${P}ov`;
 const V3 = `${P}v3`;
-const VAULTS = [V1, V2, OV, V3];
+/** Many vaults, made by one test to prove no cap drops a workspace rule. */
+const MANY = Array.from(
+  { length: 25 },
+  (_, i) => `${P}w${String(i + 1).padStart(2, "0")}`,
+);
+const VAULTS = [V1, V2, OV, V3, ...MANY];
 
 type Db = typeof import("@onecli/db").db;
 type Auth = import("../../providers/types.js").AuthContext;
@@ -105,7 +110,12 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
       where: { workspaceId: { in: VAULTS } },
     });
     await db.policyRuleV2.deleteMany({
-      where: { organizationId: { in: [ORG, OTHER_ORG] } },
+      where: {
+        OR: [
+          { organizationId: { in: [ORG, OTHER_ORG] } },
+          { workspaceId: { in: VAULTS } },
+        ],
+      },
     });
     await db.workspace.deleteMany({ where: { id: { in: VAULTS } } });
     await db.auditLog.deleteMany({ where: { userId: { in: USERS } } });
@@ -423,6 +433,102 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
       );
       expect(refused.invalid).toBe(1);
       expect(refused.entries[0]?.reason).toContain("rate limit");
+    });
+
+    it("reads the batched workspace set exactly as the per-scope read", async () => {
+      const { loadRulesForSimulation, loadWorkspaceRulesForSimulation } =
+        await import("../../services/policy-simulate/load-rules.js");
+      const { createPolicyRule } =
+        await import("../../services/policy-service.js");
+      for (const [vault, pattern] of [
+        [V1, "/one"],
+        [V2, "/two"],
+      ] as const) {
+        await createPolicyRule(
+          { workspaceId: vault },
+          {
+            name: `Only ${pattern}`,
+            action: "allow",
+            targets: [
+              {
+                kind: "network",
+                hostPattern: "api.example.com",
+                pathPattern: pattern,
+              },
+            ],
+          },
+          OWNER,
+        );
+      }
+      const batched = await loadWorkspaceRulesForSimulation(
+        [V1, V2],
+        "published",
+      );
+      const single = await loadRulesForSimulation(
+        { scope: "workspace", workspaceId: V1 },
+        "published",
+      );
+      expect(
+        batched
+          .filter((rule) => rule.workspaceId === V1)
+          .map((rule) => rule.id),
+      ).toEqual(single.map((rule) => rule.id));
+      expect(batched.map((rule) => rule.name).sort()).toEqual([
+        "Default Rule",
+        "Default Rule",
+        "Only /one",
+        "Only /two",
+      ]);
+    });
+
+    it("governs a path from a workspace rule on any vault, past twenty", async () => {
+      const { vaultAccessProfileCreate } =
+        await import("../../services/access-profile-service.js");
+      const { createPolicyRule } =
+        await import("../../services/policy-service.js");
+      for (const [index, id] of MANY.entries()) {
+        await db.workspace.create({
+          data: {
+            id,
+            name: id,
+            slug: id,
+            organizationId: ORG,
+            accessProfile: vaultAccessProfileCreate(ORG),
+          },
+        });
+        // Newest first, so the last vault's row is the oldest read.
+        await db.requestLog.createMany({
+          data: [
+            log(id, `/only/${1000 + index}`, {
+              createdAt: new Date(Date.now() - index * 60_000),
+            }),
+          ],
+        });
+      }
+      const last = MANY[MANY.length - 1] as string;
+      await createPolicyRule(
+        { workspaceId: last },
+        {
+          name: "Only on the last vault",
+          action: "allow",
+          targets: [
+            {
+              kind: "network",
+              hostPattern: "api.example.com",
+              pathPattern: "/only/*/",
+            },
+          ],
+        },
+        OWNER,
+      );
+
+      const learned = await learnedPathsFor(owner, {});
+      expect(
+        learned.find((path) => path.pathPattern === "/only/*/")?.governedBy,
+      ).toMatchObject({
+        scope: "workspace",
+        ruleName: "Only on the last vault",
+      });
     });
 
     it("refuses a path whose vault slug is not this organization's", async () => {

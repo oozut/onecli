@@ -161,7 +161,7 @@ Permissions live on the service, one tool at a time, and they apply to every age
 
 Every new service starts as always allow: each tool of a connected app, and every API key and LLM key. A session that has it can use it right away. To make an action wait for a person, or to block it, change that tool's setting on the service.
 
-**Learning.** Settings → Organization → Rules also shows the paths your agents actually used over the last 30 days, grouped into patterns, and whether a rule already decides each one. Accepting a suggestion writes an ordinary rule for that path, narrowed to the vault it was seen on. It reads the request log the Activity screen already keeps, and adds no collection of its own: see [docs/learning.md](docs/learning.md).
+**Learning.** Settings → Organization → Rules also shows the paths your agents actually used over the last 30 days, grouped into patterns, and whether a rule already decides each one. Accepting one writes an ordinary rule for that path — by default one that makes agents ask first — narrowed to the vault it was seen on. It reads the request log the Activity screen already keeps, and adds no collection of its own: see [docs/learning.md](docs/learning.md).
 
 <br>
 

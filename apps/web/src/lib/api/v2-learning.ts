@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type {
+  acceptedSchema,
   learningDocumentSchema,
   learnedPathSchema,
 } from "@onecli/api/lib/openapi/learning";
@@ -56,12 +57,7 @@ export interface LearningImportAnswer {
 }
 
 /** The rule a suggestion became. */
-export interface AcceptedLearnedPath {
-  id: string;
-  name: string;
-  action: "allow" | "block";
-  requireApproval: boolean;
-}
+export type AcceptedLearnedPath = z.infer<typeof acceptedSchema>;
 
 /** This screen's keys, under the organization's `/v2` root. */
 export const learningKeys = (queryKeys: QueryKeys) => {

@@ -95,18 +95,12 @@ describe("learnPaths", () => {
     expect(repos.lastSeenAt).toEqual(at(5));
   });
 
-  it("counts what the rules did, and proposes ask for paths that waited", () => {
+  it("counts what the rules did with the paths", () => {
     const [waited] = learnPaths([
       row({ path: "/orders/42", method: "POST", decision: "approval" }),
     ]);
     expect(waited?.results.approval).toBe(1);
-    expect(waited?.suggestion).toBe("ask");
     expect(waited?.methods).toEqual(["POST"]);
-  });
-
-  it("proposes allow for reads that already flowed", () => {
-    const [read] = learnPaths([row({ path: "/repos/acme/issues" })]);
-    expect(read?.suggestion).toBe("allow");
   });
 
   it("a rule that covers every sampled path governs it", () => {
@@ -173,7 +167,6 @@ describe("learnPaths", () => {
       rules,
     );
     expect(learned[0]?.governedBy).toBeNull();
-    expect(learned[0]?.suggestion).toBe("ask");
   });
 
   it("puts ungoverned paths first, then the busiest", () => {

@@ -96,7 +96,6 @@ const learned = {
   firstSeenAt: new Date("2026-01-01T00:00:00Z"),
   lastSeenAt: new Date("2026-01-02T00:00:00Z"),
   results: { allowed: 12, blocked: 0, approval: 0, rateLimited: 0, unknown: 0 },
-  suggestion: "allow" as const,
   governedBy: null,
 };
 
