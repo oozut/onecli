@@ -30,6 +30,7 @@ import {
 import { orgLogoSchema } from "@onecli/api/lib/openapi/org-logo";
 import {
   acceptedSchema,
+  importAnswerSchema,
   learnedPathSchema,
   learningDocumentSchema,
 } from "@onecli/api/lib/openapi/learning";
@@ -62,6 +63,7 @@ const VALUE_NAMED = /value|token|secret|password|credential/i;
 const READ: Record<string, z.ZodType> = {
   acceptedSchema,
   activitySchema,
+  importAnswerSchema,
   agentSessionSchema,
   agentSessionSummarySchema,
   approvalDecidedSchema,

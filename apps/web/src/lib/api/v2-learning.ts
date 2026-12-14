@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type {
   acceptedSchema,
+  importAnswerSchema,
   learningDocumentSchema,
   learnedPathSchema,
 } from "@onecli/api/lib/openapi/learning";
@@ -38,23 +39,8 @@ export type LearningDocumentPath = LearningDocument["paths"][number];
 export type LearningControl = LearningDocumentPath["control"];
 
 /** What each path of an import did, or would do. */
-export interface LearningImportOutcome {
-  index: number;
-  host: string;
-  pathPattern: string;
-  action: LearningControl["action"];
-  outcome: "create" | "exists" | "invalid";
-  reason?: string;
-  ruleId?: string;
-}
-
-export interface LearningImportAnswer {
-  dryRun: boolean;
-  entries: LearningImportOutcome[];
-  created: number;
-  skipped: number;
-  invalid: number;
-}
+export type LearningImportAnswer = z.infer<typeof importAnswerSchema>;
+export type LearningImportOutcome = LearningImportAnswer["entries"][number];
 
 /** The rule a suggestion became. */
 export type AcceptedLearnedPath = z.infer<typeof acceptedSchema>;

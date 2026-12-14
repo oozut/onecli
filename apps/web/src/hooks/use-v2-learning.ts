@@ -31,7 +31,7 @@ export const useLearnedPaths = (filters: LearnedPathFilters = {}) => {
 };
 
 const ACCEPTED_LABEL: Record<LearnedPathAction, string> = {
-  allow: "Rule created: the path is allowed",
+  allow: "Rule created",
   ask: "Rule created: the path asks first",
   block: "Rule created: the path is refused",
 };
