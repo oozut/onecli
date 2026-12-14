@@ -14,6 +14,76 @@
       }
     },
     "schemas": {
+      "AcceptLearnedPath": {
+        "properties": {
+          "action": {
+            "description": "allow: the path goes through; ask: it waits for a person; block: it is refused.",
+            "enum": [
+              "allow",
+              "ask",
+              "block"
+            ],
+            "type": "string"
+          },
+          "hostPattern": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pathPattern": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vaultIds": {
+            "description": "The vaults the rule is narrowed to. Empty: every vault of the organization.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "hostPattern",
+          "pathPattern",
+          "action"
+        ],
+        "type": "object"
+      },
+      "AcceptedLearnedPath": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requireApproval": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "action",
+          "requireApproval"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "properties": {
           "createdAt": {
@@ -1833,6 +1903,21 @@
         ],
         "type": "object"
       },
+      "ImportLearningDocument": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/LearningDocument"
+          },
+          "dryRun": {
+            "description": "Preview the outcome and write nothing. This is the default.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "Key": {
         "properties": {
           "authKeyCount": {
@@ -1892,6 +1977,355 @@
           "expiresAt",
           "lastUsedAt",
           "authKeyCount"
+        ],
+        "type": "object"
+      },
+      "LearnedPath": {
+        "properties": {
+          "distinctPaths": {
+            "description": "Distinct request paths behind the pattern (sampled).",
+            "type": "integer"
+          },
+          "examplePath": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "governedBy": {
+            "$ref": "#/components/schemas/LearningGovernor"
+          },
+          "host": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable for the same host and pattern.",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pathPattern": {
+            "description": "The path pattern, wildcarded where the requests carried ids and pinned to the depth they had.",
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "results": {
+            "$ref": "#/components/schemas/LearningResults"
+          },
+          "vaultIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "host",
+          "pathPattern",
+          "methods",
+          "requests",
+          "distinctPaths",
+          "examplePath",
+          "vaultIds",
+          "firstSeenAt",
+          "lastSeenAt",
+          "results",
+          "governedBy"
+        ],
+        "type": "object"
+      },
+      "LearningControl": {
+        "properties": {
+          "action": {
+            "description": "allow: the path goes through; ask: it waits for a person; deny: it is refused.",
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "rateLimit": {
+            "description": "\"N per window\" on an allow. Never on a deny.",
+            "properties": {
+              "count": {
+                "maximum": 1000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window": {
+                "enum": [
+                  "minute",
+                  "hour",
+                  "day"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "count",
+              "window"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "vaultSlugs": {
+            "description": "The vaults the rule is narrowed to. Never empty.",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "rateLimit",
+          "vaultSlugs"
+        ],
+        "type": "object"
+      },
+      "LearningDocument": {
+        "properties": {
+          "exportedAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "omitted": {
+            "items": {
+              "$ref": "#/components/schemas/OmittedLearnedPath"
+            },
+            "type": "array"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/LearningExportPath"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "schema": {
+            "enum": [
+              "onecli.learning/v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "exportedAt",
+          "paths",
+          "omitted"
+        ],
+        "type": "object"
+      },
+      "LearningExportPath": {
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/LearningControl"
+          },
+          "distinctPaths": {
+            "description": "Distinct request paths behind the pattern (sampled).",
+            "type": "integer"
+          },
+          "examplePath": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pathPattern": {
+            "description": "The path pattern, wildcarded where the requests carried ids and pinned to the depth they had.",
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "results": {
+            "$ref": "#/components/schemas/LearningResults"
+          }
+        },
+        "required": [
+          "host",
+          "pathPattern",
+          "methods",
+          "requests",
+          "distinctPaths",
+          "examplePath",
+          "firstSeenAt",
+          "lastSeenAt",
+          "results",
+          "control"
+        ],
+        "type": "object"
+      },
+      "LearningGovernor": {
+        "description": "The enforced rule that already decides every sampled path. null: no rule does.",
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "type": "string"
+          },
+          "requireApproval": {
+            "type": "boolean"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "organization",
+              "workspace"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ruleId",
+          "ruleName",
+          "scope",
+          "action",
+          "requireApproval"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "LearningImportAnswer": {
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LearningImportOutcome"
+            },
+            "type": "array"
+          },
+          "invalid": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dryRun",
+          "entries",
+          "created",
+          "skipped",
+          "invalid"
+        ],
+        "type": "object"
+      },
+      "LearningImportOutcome": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "create",
+              "exists",
+              "invalid"
+            ],
+            "type": "string"
+          },
+          "pathPattern": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "host",
+          "pathPattern",
+          "action",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "LearningResults": {
+        "properties": {
+          "allowed": {
+            "type": "integer"
+          },
+          "approval": {
+            "type": "integer"
+          },
+          "blocked": {
+            "type": "integer"
+          },
+          "rateLimited": {
+            "type": "integer"
+          },
+          "unknown": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowed",
+          "blocked",
+          "approval",
+          "rateLimited",
+          "unknown"
         ],
         "type": "object"
       },
@@ -2100,6 +2534,28 @@
           "id",
           "email",
           "name"
+        ],
+        "type": "object"
+      },
+      "OmittedLearnedPath": {
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "pathPattern": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "vault-without-slug"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "pathPattern",
+          "reason"
         ],
         "type": "object"
       },
@@ -10353,6 +10809,523 @@
           }
         ],
         "summary": "Save the organization's own app",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "admin"
+        }
+      }
+    },
+    "/v2/org/learning/export": {
+      "get": {
+        "description": "The learned paths of the span as a portable document: the API's fields, plus the control each path proposes and the vaults it was seen on, by slug. A path seen on a vault without a slug is listed under `omitted`.",
+        "parameters": [
+          {
+            "description": "Only requests on this vault.",
+            "in": "query",
+            "name": "vault",
+            "required": false,
+            "schema": {
+              "description": "Only requests on this vault.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Days of the log to read (default 30, at most 90).",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "description": "Days of the log to read (default 30, at most 90).",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDocument"
+                }
+              }
+            },
+            "description": "The learning document."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You cannot use the vault in ?vault=."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such vault in this organization."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "Export learned paths",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "admin"
+        }
+      }
+    },
+    "/v2/org/learning/import": {
+      "post": {
+        "description": "Applies a learning document as organization rules, narrowed to the vaults it names. Writes nothing unless dryRun is false. A rule that already exists is skipped; a path whose vault slug is unknown, or whose control is impossible, is refused with its reason. At most 200 paths.",
+        "parameters": [
+          {
+            "description": "Optional. 1 to 255 visible characters. A retry with the same key, path and body returns the first answer (with Idempotent-Replayed: true) for 24 hours. The same key with another path or body is 422 idempotency_conflict.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportLearningDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningImportAnswer"
+                }
+              }
+            },
+            "description": "What each path did, or would do."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You may not change this organization's rules, or an action the rule uses is not available to it."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Another call with this Idempotency-Key is still running."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The file is not a learning document, carries no paths, or carries more than the limit."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "Import learned paths as rules",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "admin"
+        }
+      }
+    },
+    "/v2/org/learning/paths": {
+      "get": {
+        "description": "The paths agents requested, clustered into patterns, and whether an enforced rule already decides each. Ungoverned paths come first.",
+        "parameters": [
+          {
+            "description": "Only requests on this vault.",
+            "in": "query",
+            "name": "vault",
+            "required": false,
+            "schema": {
+              "description": "Only requests on this vault.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Days of the log to read (default 30, at most 90).",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "description": "Days of the log to read (default 30, at most 90).",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/LearnedPath"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The learned paths."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You cannot use the vault in ?vault=."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such vault in this organization."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "List learned paths",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "admin"
+        }
+      }
+    },
+    "/v2/org/learning/rules": {
+      "post": {
+        "description": "Writes an organization rule for a learned path, narrowed to the vaults sent. It is enforced when the call returns.",
+        "parameters": [
+          {
+            "description": "Optional. 1 to 255 visible characters. A retry with the same key, path and body returns the first answer (with Idempotent-Replayed: true) for 24 hours. The same key with another path or body is 422 idempotency_conflict.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptLearnedPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedLearnedPath"
+                }
+              }
+            },
+            "description": "The rule the suggestion became."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You may not change this organization's rules, or an action the rule uses is not available to it."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Another call with this Idempotency-Key is still running."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A vault of this rule is not yours."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "Make a rule from a learned path",
         "x-onecli-access": {
           "credentials": [
             "key",
