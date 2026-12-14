@@ -619,7 +619,6 @@ describe("Organization rules", () => {
             rateLimited: 0,
             unknown: 0,
           },
-          suggestion: "allow",
           governedBy: null,
         },
       ],
@@ -663,7 +662,6 @@ describe("Organization rules", () => {
             rateLimited: 0,
             unknown: 0,
           },
-          suggestion: "allow",
           governedBy: {
             ruleId: "r1",
             ruleName: "No deletes",

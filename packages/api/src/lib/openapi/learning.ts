@@ -80,10 +80,6 @@ export const learnedPathSchema = z
     firstSeenAt: z.string().openapi({ description: "ISO 8601." }),
     lastSeenAt: z.string().openapi({ description: "ISO 8601." }),
     results: resultsSchema,
-    suggestion: z.enum(["allow", "ask"]).openapi({
-      description:
-        "The default action this path proposes: ask for writes and paths that waited, allow for reads that flowed.",
-    }),
     governedBy: governorSchema.nullable().openapi({
       description:
         "The enforced rule that already decides every sampled path. null: no rule does.",
@@ -159,7 +155,7 @@ const acceptBodySchema = z
   .openapi("AcceptLearnedPath");
 
 /** The write's answer: the rule the suggestion became. */
-const acceptedSchema = z
+export const acceptedSchema = z
   .object({
     id: z.string(),
     name: z.string(),
@@ -219,7 +215,7 @@ export const learningControlSchema = z
 
 /** One learned path as a document carries it: the API's fields, plus control. */
 export const learningExportPathSchema = learnedPathSchema
-  .omit({ key: true, suggestion: true, governedBy: true, vaultIds: true })
+  .omit({ key: true, governedBy: true, vaultIds: true })
   .extend({ control: learningControlSchema })
   .openapi("LearningExportPath");
 

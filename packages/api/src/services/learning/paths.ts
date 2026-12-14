@@ -74,8 +74,6 @@ export interface LearnedPath {
   firstSeenAt: Date;
   lastSeenAt: Date;
   results: LearnedPathResults;
-  /** "ask" when the paths wait for a person or carry writes; else "allow". */
-  suggestion: "allow" | "ask";
   /** The enforced rule that already decides these paths; null = ungoverned. */
   governedBy: LearnedPathGovernor | null;
 }
@@ -114,8 +112,7 @@ export const normalizePath = (path: string): string => {
  * The pattern for one request path: volatile segments become `*`, and a
  * volatile LAST segment keeps its depth by ending the pattern in `/`
  * (`/repos/acme/1` becomes `/repos/acme/*` plus a trailing slash). A bare
- * trailing `*` would match
- * deeper paths too — the slash is what pins it.
+ * trailing `*` would also match deeper paths — the slash is what pins it.
  *
  * Returns null when nothing would be learned: a pattern with no literal
  * segment (the root, or only wildcards) is the whole host, not a path.
@@ -138,9 +135,6 @@ export const pathPatternFor = (path: string): string | null => {
   // A pinned pattern must still accept the path it came from.
   return pathMatches(normalized, pinned) ? pinned : null;
 };
-
-/** Whether a request method changes state, and so deserves a person. */
-const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const emptyResults = (): LearnedPathResults => ({
   allowed: 0,
@@ -288,7 +282,6 @@ export const learnPaths = (
       firstSeenAt: cluster.firstSeenAt,
       lastSeenAt: cluster.lastSeenAt,
       results: cluster.results,
-      suggestion: suggestionFor(cluster, methods),
       governedBy: governorOf(cluster.host, cluster, rules),
     });
   }
@@ -301,19 +294,4 @@ export const learnPaths = (
     return a.key.localeCompare(b.key);
   });
   return learned.slice(0, limit);
-};
-
-/**
- * The default action a suggestion proposes. A path that waited for a person,
- * or that carries a write, is proposed as "ask" — a rule that makes the
- * person's attention explicit. A read that already flowed is proposed as
- * "allow", so the access becomes a stated rule instead of an accident.
- */
-const suggestionFor = (
-  cluster: Cluster,
-  methods: readonly string[],
-): "allow" | "ask" => {
-  if (cluster.results.approval > 0) return "ask";
-  if (methods.some((method) => WRITE_METHODS.has(method))) return "ask";
-  return "allow";
 };

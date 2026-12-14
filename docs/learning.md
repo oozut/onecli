@@ -61,15 +61,16 @@ hide the rest.
 Only ungoverned paths are offered as suggestions, ungoverned first and
 busiest first.
 
-## What a suggestion proposes
+## What accepting proposes
 
-- **Allow** — a read that already flowed. Accepting it states the access as
-  a rule instead of leaving it to a broader permission.
-- **Ask first** — a path that waited for a person, or that carries a write
-  (`POST`, `PUT`, `PATCH`, `DELETE`).
+Every learned path proposes **Ask first**: accepting it writes a rule that
+makes an agent wait for a person before using that path, so a route no rule
+decides yet is surfaced instead of quietly allowed. There is no ranking and no
+guess — one proposal for every path.
 
-Every suggestion can be accepted as **Allow**, **Ask first** or **Never**;
-the proposal is a default, not a decision.
+**Allow** and **Never** stay one click away. An allow rule records the access
+as a stated rule; it cannot grant more than the service permission does, and a
+new rule reads after the ones already there.
 
 ## Accepting one
 

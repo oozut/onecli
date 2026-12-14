@@ -64,6 +64,60 @@ export const loadRulesForSimulation = (
 ): Promise<SimRuleRow[]> => loadRules(base, status, false);
 
 /**
+ * The DECISION set for MANY workspaces, in two queries whatever the count: one
+ * `groupBy` for each workspace's active published generation, then one pinned
+ * read. `loadRulesForSimulation` stays the per-scope reference — its pin is an
+ * aggregate over one scope — so this must keep every term identical (status,
+ * enabled, equipment exclusion, the pin, `POLICY_RULE_ORDER`): the same set,
+ * read in a batch.
+ *
+ * The caller supplies the workspace ids, already fenced: nothing here proves
+ * a workspace belongs to the caller's organization.
+ */
+export const loadWorkspaceRulesForSimulation = async (
+  workspaceIds: readonly string[],
+  status: "draft" | "published",
+): Promise<SimRuleRow[]> => {
+  const ids = [...new Set(workspaceIds)];
+  if (ids.length === 0) return [];
+  const where: Prisma.PolicyRuleV2WhereInput = {
+    scope: "workspace",
+    workspaceId: { in: ids },
+    status,
+    enabled: true,
+    source: { not: "equipment" },
+  };
+  if (status === "published") {
+    const groups = await db.policyRuleV2.groupBy({
+      by: ["workspaceId"],
+      where: {
+        scope: "workspace",
+        workspaceId: { in: ids },
+        status: "published",
+      },
+      _max: { generation: true },
+    });
+    const pins = groups.flatMap((group) =>
+      group.workspaceId === null || group._max.generation === null
+        ? []
+        : [
+            {
+              workspaceId: group.workspaceId,
+              generation: group._max.generation,
+            },
+          ],
+    );
+    if (pins.length === 0) return [];
+    where.OR = pins;
+  }
+  return db.policyRuleV2.findMany({
+    where,
+    include: SIM_INCLUDE,
+    orderBy: POLICY_RULE_ORDER,
+  });
+};
+
+/**
  * The INJECTION set — which credentials a selective agent actually receives.
  * This one KEEPS `equipment` rows, mirroring the gateway's `inject_select`,
  * which walks every published allow rule with an explicit identity regardless of

@@ -46,6 +46,13 @@ const SHOWN = 8;
 
 const DAYS = 30;
 
+/**
+ * The one proposal every learned path makes: someone is asked before a path
+ * the agents discovered is used. Allow and Never stay one click away; a
+ * heuristic never decides.
+ */
+const PROPOSED: LearnedPathAction = "ask";
+
 const ACTION_ICON = { allow: Check, ask: Hand, block: Ban } as const;
 const ACTION_LABEL: Record<LearnedPathAction, string> = {
   allow: "Allow",
@@ -91,15 +98,12 @@ const Actions = ({
   onTake: (path: LearnedPath, action: LearnedPathAction) => void;
 }) => (
   <div className="flex justify-end gap-1">
-    {(path.suggestion === "ask"
-      ? (["ask", "allow", "block"] as const)
-      : (["allow", "ask", "block"] as const)
-    ).map((action) => {
+    {(["ask", "allow", "block"] as const).map((action) => {
       const Icon = ACTION_ICON[action];
       return (
         <Button
           key={action}
-          variant={action === path.suggestion ? "outline" : "ghost"}
+          variant={action === PROPOSED ? "outline" : "ghost"}
           size="xs"
           disabled={busy !== null}
           aria-label={`${ACTION_LABEL[action]} ${path.host}${path.pathPattern}`}
@@ -171,8 +175,8 @@ export const LearnedPaths = () => {
             <h2 className="font-medium">Learned paths</h2>
             <p className="text-muted-foreground text-xs">
               The paths agents requested over the last {DAYS} days, as patterns.
-              None of these has a rule yet: accept one to make it a rule, or
-              keep the whole span in a file.
+              None of these has a rule yet: accepting one makes agents ask first
+              before using it, or keep the whole span in a file.
             </p>
           </div>
         </div>

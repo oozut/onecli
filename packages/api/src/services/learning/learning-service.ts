@@ -7,8 +7,11 @@ import {
   withAuditTx,
 } from "../audit-service";
 import { ServiceError } from "../errors";
-import { loadRulesForSimulation } from "../policy-simulate/load-rules";
-import { createPolicyRule, type PolicyScopeBase } from "../policy-service";
+import {
+  loadRulesForSimulation,
+  loadWorkspaceRulesForSimulation,
+} from "../policy-simulate/load-rules";
+import { createPolicyRule } from "../policy-service";
 import { profileIdsOfVaults } from "../rule-vault-identities";
 import { readableVaultIds } from "../vault-activity-service";
 import {
@@ -40,9 +43,6 @@ export const LEARNING_DEFAULT_DAYS = 30;
  */
 const MAX_ROWS = 20_000;
 
-/** Vaults whose workspace rules are loaded (each is one query). */
-const MAX_RULE_SCOPES = 20;
-
 export interface LearnParameters {
   /** Only this vault's requests. Default: every vault the caller can read. */
   vaultId?: string;
@@ -71,28 +71,26 @@ const decisionsToRequests = (row: {
 
 /**
  * The network targets of the rules enforced now, organization first, then
- * the workspace rules of each vault the log mentions. `loadRulesForSimulation`
- * is the same read the reflections use, so learning sees exactly what the
- * gateway sees — enabled, published, generation-pinned.
+ * the workspace rules of every vault the log mentions — two queries for the
+ * workspaces, whatever their count. These are the same reads the reflections
+ * use, so learning sees exactly what the gateway sees: enabled, published,
+ * generation-pinned.
  */
 const governedPaths = async (
   organizationId: string,
   vaultIds: readonly string[],
 ): Promise<GovernedPath[]> => {
   // The vault ids come from the rows this read already fenced (they are
-  // vaults the caller can read), so the workspace scopes need no second
+  // vaults the caller can read), so the workspace read needs no second
   // fence: no other vault's id can reach this list.
-  const bases: PolicyScopeBase[] = [
-    { scope: "organization", organizationId },
-    ...vaultIds.slice(0, MAX_RULE_SCOPES).map((workspaceId) => ({
-      scope: "workspace" as const,
-      workspaceId,
-    })),
-  ];
   const rows = (
-    await Promise.all(
-      bases.map((base) => loadRulesForSimulation(base, "published")),
-    )
+    await Promise.all([
+      loadRulesForSimulation(
+        { scope: "organization", organizationId },
+        "published",
+      ),
+      loadWorkspaceRulesForSimulation(vaultIds, "published"),
+    ])
   ).flat();
 
   return rows.flatMap((row) =>
@@ -162,17 +160,18 @@ export interface AcceptLearnedPathInput {
   name?: string;
 }
 
+/** The verb a rule is named with, per action. */
+const NAME_VERB: Record<AcceptLearnedPathInput["action"], string> = {
+  allow: "Allow",
+  ask: "Ask for",
+  block: "Never",
+};
+
 /** The name a suggestion is given when the person does not supply one. */
 export const learnedRuleName = (
   input: Pick<AcceptLearnedPathInput, "hostPattern" | "pathPattern" | "action">,
 ): string => {
-  const verb =
-    input.action === "block"
-      ? "Never"
-      : input.action === "ask"
-        ? "Ask for"
-        : "Allow";
-  const name = `${verb} ${input.hostPattern}${input.pathPattern}`;
+  const name = `${NAME_VERB[input.action]} ${input.hostPattern}${input.pathPattern}`;
   return name.length <= 255 ? name : `${name.slice(0, 252)}...`;
 };
 
