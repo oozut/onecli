@@ -77,6 +77,13 @@ export const learnedPathSchema = z
     }),
     examplePath: z.string(),
     vaultIds: z.array(z.string()),
+    serviceIds: z.array(z.string()).openapi({
+      description: "The services whose value the requests carried. Ids only.",
+    }),
+    services: z.array(z.object({ id: z.string(), name: z.string() })).openapi({
+      description:
+        "The names of the path's services you can use now. A service you cannot use, or a deleted one, is left out.",
+    }),
     firstSeenAt: z.string().openapi({ description: "ISO 8601." }),
     lastSeenAt: z.string().openapi({ description: "ISO 8601." }),
     results: resultsSchema,
@@ -206,7 +213,10 @@ export const learningControlSchema = z
         window: z.enum(["minute", "hour", "day"]),
       })
       .nullable()
-      .openapi({ description: '"N per window" on an allow. Never on a deny.' }),
+      .openapi({
+        description:
+          '"N per window" on an allow. A limit on a deny is kept but not applied while refused.',
+      }),
     vaultSlugs: z.array(z.string().min(1).max(200)).min(1).max(100).openapi({
       description: "The vaults the rule is narrowed to. Never empty.",
     }),
@@ -215,7 +225,13 @@ export const learningControlSchema = z
 
 /** One learned path as a document carries it: the API's fields, plus control. */
 export const learningExportPathSchema = learnedPathSchema
-  .omit({ key: true, governedBy: true, vaultIds: true })
+  .omit({
+    key: true,
+    governedBy: true,
+    vaultIds: true,
+    serviceIds: true,
+    services: true,
+  })
   .extend({ control: learningControlSchema })
   .openapi("LearningExportPath");
 

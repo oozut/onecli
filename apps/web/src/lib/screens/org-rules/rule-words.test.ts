@@ -159,6 +159,8 @@ describe("rule words", () => {
     expect(createBody(ask)).not.toHaveProperty("rateLimit");
     expect(updateBody(ask, NONE, limited)).not.toHaveProperty("rateLimit");
     expect(keptLimit({ ...ask, limit: "1200" })).toBe("1,200 per minute");
+    const never = { ...sixty, does: "never" as const };
+    expect(keptLimit(never)).toBe("60 per minute");
   });
 
   it("sends an Allow rule's limit on edit only when it changes", () => {
@@ -276,19 +278,18 @@ describe("rule words", () => {
     });
   });
 
-  it("clears approval and limit when an edit makes the rule Never", () => {
+  it("clears approval and keeps the limit when an edit makes the rule Never", () => {
     const limited = rule({
       action: "allow",
       rateLimit: 5,
       rateLimitWindow: "minute",
     });
     const form = formOf(limited);
-    expect(updateBody({ ...form, does: "never" }, ALL, limited)).toEqual({
+    const body = updateBody({ ...form, does: "never" }, ALL, limited);
+    expect(body).toEqual({
       name: "No deletes",
       action: "block",
       requireApproval: false,
-      rateLimit: null,
-      rateLimitWindow: null,
       identities: [],
       targets: [
         {
@@ -298,6 +299,9 @@ describe("rule words", () => {
         },
       ],
     });
+    expect(body).not.toHaveProperty("rateLimit");
+    expect(body).not.toHaveProperty("rateLimitWindow");
+    expect(keptLimit({ ...form, does: "never" })).toBe("5 per minute");
   });
 
   it("never sends who the rule names, nor a target it could not draw", () => {

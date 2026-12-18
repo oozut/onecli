@@ -9,9 +9,12 @@ import {
 } from "@onecli/ui/components/sheet";
 import type { Service } from "@/lib/api/v2-services";
 import { ServicePermissions } from "./service-permissions";
+import { ServiceRules } from "./service-rules";
 import { permissionsNote } from "./service-permissions-editor";
 
 export interface ManagePermissionsSheetProps {
+  /** The organization, for the rules the service's pages manage. */
+  orgId: string;
   /** The service whose permissions are managed. Null: the sheet is closed. */
   service: Pick<Service, "id" | "kind" | "name"> | null;
   /** The service's vault, for the note. Null while it is not known. */
@@ -27,6 +30,7 @@ export interface ManagePermissionsSheetProps {
  * or a key's one level. Nothing is sent until Save.
  */
 export const ManagePermissionsSheet = ({
+  orgId,
   service,
   vaultName,
   onClose,
@@ -50,13 +54,21 @@ export const ManagePermissionsSheet = ({
         <SheetDescription>{permissionsNote(vaultName)}</SheetDescription>
       </SheetHeader>
       {service ? (
-        <ServicePermissions
-          key={service.id}
-          service={service}
-          vaultName={vaultName}
-          layout="sheet"
-          onCancel={onClose}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <ServicePermissions
+            key={service.id}
+            service={service}
+            vaultName={vaultName}
+            layout="sheet"
+            onCancel={onClose}
+          />
+          <ServiceRules
+            embedded
+            orgId={orgId}
+            serviceId={service.id}
+            serviceName={service.name}
+          />
+        </div>
       ) : null}
     </SheetContent>
   </Sheet>

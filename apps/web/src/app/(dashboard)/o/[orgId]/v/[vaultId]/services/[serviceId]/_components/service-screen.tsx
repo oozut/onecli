@@ -244,6 +244,7 @@ export const ServiceScreen = ({
         />
       )}
       <ManagePermissionsSheet
+        orgId={orgId}
         service={manageOpen ? it : null}
         vaultName={vaultName}
         onClose={() => setManageOpen(false)}

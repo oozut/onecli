@@ -8,6 +8,7 @@ import { registerDeviceRoutes } from "./devices";
 import { registerMeRoutes } from "./me";
 import { registerVaultRoutes } from "./vaults";
 import { registerServiceRoutes } from "./services";
+import { registerServiceRuleRoutes } from "./service-rules";
 import { registerAppRoutes } from "./apps";
 import { registerActivityRoutes } from "./activity";
 import { registerUsageRoutes } from "./usage";
@@ -70,6 +71,7 @@ export const createV2App = (options?: V2AppOptions) => {
   registerDeviceRoutes(app);
   registerVaultRoutes(app);
   registerServiceRoutes(app);
+  registerServiceRuleRoutes(app);
   // Before the session routes: `/agent-sessions/me` must never read as
   // `/agent-sessions/{id}`.
   registerAgentSessionSelfRoutes(app);

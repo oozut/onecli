@@ -33,17 +33,12 @@ export const doesOf = (rule: Pick<OrgRule, "action" | "requireApproval">) =>
   rule.action === "block" ? "never" : rule.requireApproval ? "ask" : "allow";
 
 /**
- * The stored fields for a choice. Never carries no modifier: the API
- * refuses a limit or approval on a block rule, so both are cleared.
+ * The stored fields for a choice. Never clears the approval it cannot use
+ * and leaves a stored limit untouched (it applies again on Allow).
  */
 export const actionFields = (does: Does) =>
   does === "never"
-    ? {
-        action: "block" as const,
-        requireApproval: false,
-        rateLimit: null,
-        rateLimitWindow: null,
-      }
+    ? { action: "block" as const, requireApproval: false }
     : { action: "allow" as const, requireApproval: does === "ask" };
 
 /** "600 per hour", or null when the rule has no limit. */
@@ -295,9 +290,9 @@ export const createBody = (form: RuleForm): OrgRuleCreate => {
   };
 };
 
-/** An Ask rule's stored limit, which an edit keeps as it is. */
+/** A stored limit on an Ask or Refuse rule, which an edit keeps as it is. */
 export const keptLimit = (form: RuleForm): string | null =>
-  form.does === "ask" && form.limitOn && form.limit
+  form.does !== "allow" && form.limitOn && form.limit
     ? `${Number(form.limit).toLocaleString("en-US")} per ${form.window}`
     : null;
 
@@ -305,8 +300,7 @@ export const keptLimit = (form: RuleForm): string | null =>
  * An edit sends name and action, the vaults when the dialog may write
  * them, and the target only when it could draw it. Conditions are never
  * sent, so they stay as they are. Allow sends its limit (or none) when it
- * differs from the rule's, Never clears it, and Ask keeps whatever limit
- * the rule has.
+ * differs from the rule's; Refuse and Ask keep whatever limit the rule has.
  */
 export const updateBody = (
   form: RuleForm,

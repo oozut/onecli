@@ -1,9 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { SettingsLine } from "@/lib/screens/settings/settings-line";
 import { Button } from "@onecli/ui/components/button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@onecli/ui/components/input-group";
 import {
   Empty,
   EmptyContent,
@@ -21,7 +26,17 @@ import { ScreenNotFound } from "@/lib/screens/screen-not-found";
 import { ConfirmRuleChange, type RuleChange } from "./confirm-rule-change";
 import { LearnedPaths } from "./learned-paths";
 import { OrgRulesTable } from "./org-rules-table";
+import {
+  filterRules,
+  isFilteringRules,
+  NO_RULE_FILTER,
+  RULE_FILTER_LABEL,
+  type RuleFilter,
+} from "./rule-filter";
 import { RuleDialog } from "./rule-dialog";
+import type { Does } from "./rule-words";
+
+const LEVEL_FILTERS: (Does | null)[] = [null, "allow", "ask", "never"];
 
 /** Which dialog is open: none, a new rule, or one rule's edit. */
 type Editing = { rule: OrgRule | null; key: number } | null;
@@ -39,6 +54,7 @@ export const OrgRulesPage = () => {
   );
   const [editing, setEditing] = useState<Editing>(null);
   const [change, setChange] = useState<RuleChange | null>(null);
+  const [filter, setFilter] = useState<RuleFilter>(NO_RULE_FILTER);
   // A new key per open, so each dialog starts from its own rule.
   const [opened, setOpened] = useState(0);
 
@@ -87,14 +103,72 @@ export const OrgRulesPage = () => {
           <EmptyContent>{newRule}</EmptyContent>
         </Empty>
       );
+    const all = rules.data.data;
+    const shown = filterRules(all, filter, vaultNames);
+    const filtering = isFilteringRules(filter);
     return (
       <div className="flex flex-col gap-2">
-        <OrgRulesTable
-          vaultNames={vaultNames}
-          rules={rules.data.data}
-          onEdit={(rule) => open(rule)}
-          onChange={setChange}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="h-8 max-w-sm flex-1">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              placeholder="Search rules"
+              aria-label="Search rules"
+              value={filter.query}
+              onChange={(event) =>
+                setFilter((last) => ({ ...last, query: event.target.value }))
+              }
+            />
+          </InputGroup>
+          <div
+            role="group"
+            aria-label="Filter by level"
+            className="flex flex-wrap gap-1"
+          >
+            {LEVEL_FILTERS.map((option) => (
+              <Button
+                key={option ?? "all"}
+                type="button"
+                size="xs"
+                variant={filter.does === option ? "secondary" : "ghost"}
+                aria-pressed={filter.does === option}
+                onClick={() => setFilter((last) => ({ ...last, does: option }))}
+              >
+                {option === null ? "All levels" : RULE_FILTER_LABEL[option]}
+              </Button>
+            ))}
+          </div>
+          {filtering ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => setFilter(NO_RULE_FILTER)}
+            >
+              Clear
+            </Button>
+          ) : null}
+          {filtering ? (
+            <span className="text-muted-foreground text-xs" aria-live="polite">
+              Showing {shown.length} of {all.length} rules
+            </span>
+          ) : null}
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-muted-foreground rounded-lg border p-4 text-sm">
+            No rule matches this search.
+          </p>
+        ) : (
+          <OrgRulesTable
+            vaultNames={vaultNames}
+            rules={shown}
+            onEdit={(rule) => open(rule)}
+            onChange={setChange}
+          />
+        )}
         <p className="text-muted-foreground text-xs">
           Changes apply on each agent&apos;s next request.
         </p>

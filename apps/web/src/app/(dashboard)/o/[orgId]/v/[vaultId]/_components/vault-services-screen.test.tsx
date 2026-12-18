@@ -10,6 +10,7 @@ import type {
   ServicePermissions,
   PermissionsWrite,
 } from "@/lib/api/v2-services";
+import type { ServiceRulesView } from "@/lib/api/v2-service-rules";
 import { aService } from "@/lib/screens/services/service-fixtures";
 import type { Vault } from "@/lib/api/v2-vaults";
 
@@ -62,6 +63,56 @@ const servicesApi = vi.hoisted(() => ({
 vi.mock("@/lib/api/v2-services", async (original) => ({
   ...(await original<typeof import("@/lib/api/v2-services")>()),
   ...servicesApi,
+}));
+
+const serviceRulesApi = vi.hoisted(() => ({
+  list: vi.fn<(id: string) => Promise<ServiceRulesView>>(async (id) => ({
+    service: {
+      id,
+      name: "Service",
+      kind: "api_key",
+      vaultId: "v1",
+      hosts: [],
+    },
+    rules: [],
+  })),
+  exportBook: vi.fn(),
+  importBook: vi.fn(),
+}));
+vi.mock("@/lib/api/v2-service-rules", async (original) => ({
+  ...(await original<typeof import("@/lib/api/v2-service-rules")>()),
+  ...serviceRulesApi,
+}));
+
+const orgRulesApi = vi.hoisted(() => ({
+  update: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock("@/lib/api/v2-org-rules", async (original) => ({
+  ...(await original<typeof import("@/lib/api/v2-org-rules")>()),
+  ...orgRulesApi,
+}));
+
+vi.mock("@/lib/api/me", async (original) => ({
+  ...(await original<typeof import("@/lib/api/me")>()),
+  get: async () => ({
+    user: {
+      id: "u1",
+      email: "demo@example.com",
+      name: "Demo",
+      signsInWithEmail: true,
+    },
+    organizations: [
+      {
+        id: "o1",
+        name: "Org",
+        slug: "org",
+        role: "admin",
+        logoUrl: null,
+      },
+    ],
+    activeOrganizationId: "o1",
+  }),
 }));
 
 const appsApi = vi.hoisted(() => ({
@@ -154,6 +205,9 @@ afterEach(() => {
   servicesApi.permissions.mockReset();
   servicesApi.putPermissions.mockReset();
   appsApi.list.mockReset();
+  serviceRulesApi.list.mockClear();
+  orgRulesApi.update.mockReset();
+  orgRulesApi.remove.mockReset();
   nav.reset();
 });
 
@@ -424,6 +478,129 @@ describe("a vault: reading", () => {
         }),
       );
       await waitFor(() => expect(save).toBeDisabled());
+    });
+
+    it("shows an app's rules, with search, export and import, inside the same Manage sheet", async () => {
+      vaultsApi.get.mockResolvedValue(VAULT);
+      appsApi.list.mockResolvedValue({ data: [], nextCursor: null });
+      servicesApi.list.mockResolvedValue(
+        page([service(2, { name: "GitHub", kind: "app", app: "github" })]),
+      );
+      servicesApi.permissions.mockResolvedValue({
+        service: "ask",
+        tools: [
+          {
+            tool: "list_repos",
+            name: "List repositories",
+            description: "Repositories the token can see.",
+            class: "read",
+            level: "allow",
+          },
+          { tool: "create_issue", class: "write", level: "ask" },
+        ],
+      });
+      serviceRulesApi.list.mockResolvedValueOnce({
+        service: {
+          id: "svc2",
+          name: "GitHub",
+          kind: "app",
+          vaultId: "v1",
+          hosts: ["api.github.com", "github.com"],
+        },
+        rules: [
+          {
+            id: "r1",
+            name: "Ask GitHub issues",
+            description: null,
+            source: "custom",
+            enabled: true,
+            action: "allow",
+            requireApproval: true,
+            rateLimit: null,
+            rateLimitWindow: null,
+            conditions: null,
+            identities: [],
+            targets: [
+              {
+                kind: "app",
+                label: "github tools: list_issues",
+                hostPattern: null,
+                pathPattern: null,
+                method: null,
+              },
+            ],
+          },
+          {
+            id: "r2",
+            name: "Refuse GitHub pulls",
+            description: null,
+            source: "custom",
+            enabled: true,
+            action: "block",
+            requireApproval: false,
+            rateLimit: null,
+            rateLimitWindow: null,
+            conditions: null,
+            identities: [],
+            targets: [
+              {
+                kind: "network",
+                label: "api.github.com/repos/*/pulls",
+                hostPattern: "api.github.com",
+                pathPattern: "/repos/*/pulls",
+                method: null,
+              },
+            ],
+          },
+        ],
+      });
+      orgRulesApi.update.mockResolvedValue({ id: "r1" });
+      show();
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Manage permissions of GitHub",
+        }),
+      );
+      const sheet = within(await screen.findByRole("dialog"));
+      // The app's tools stay above, and the rules are in the same area.
+      expect(
+        await sheet.findByRole("button", {
+          name: "Read-only: Always allow. Set all",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await sheet.findByRole("heading", { name: "Rules" }),
+      ).toBeInTheDocument();
+      expect(sheet.getByText("Ask GitHub issues")).toBeInTheDocument();
+      expect(sheet.getByText("github tools: list_issues")).toBeInTheDocument();
+      expect(sheet.getByText("Refuse GitHub pulls")).toBeInTheDocument();
+      expect(
+        sheet.getByText("api.github.com/repos/*/pulls"),
+      ).toBeInTheDocument();
+      expect(sheet.getByRole("button", { name: "Export" })).toBeInTheDocument();
+      expect(sheet.getByRole("button", { name: "Import" })).toBeInTheDocument();
+      expect(serviceRulesApi.list).toHaveBeenCalledWith("svc2");
+
+      const search = sheet.getByRole("searchbox", { name: "Search rules" });
+      await userEvent.type(search, "pulls");
+      expect(sheet.queryByText("Ask GitHub issues")).toBeNull();
+      expect(sheet.getByText("Refuse GitHub pulls")).toBeInTheDocument();
+      expect(sheet.getByText("Showing 1 of 2 rules")).toBeInTheDocument();
+      await userEvent.click(sheet.getByRole("button", { name: "Clear" }));
+
+      const askRow = sheet.getByText("Ask GitHub issues").closest("li");
+      const row = within(askRow!);
+      await userEvent.click(row.getByRole("radio", { name: "Allow" }));
+      const confirm = await screen.findByRole("alertdialog");
+      await userEvent.click(
+        within(confirm).getByRole("button", { name: "Make allow" }),
+      );
+      await waitFor(() =>
+        expect(orgRulesApi.update).toHaveBeenCalledWith("r1", {
+          action: "allow",
+          requireApproval: false,
+        }),
+      );
     });
 
     it("shows a key's one level, and Cancel with nothing changed closes the sheet", async () => {

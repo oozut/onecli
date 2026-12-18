@@ -36,6 +36,12 @@ import {
 } from "@onecli/api/lib/openapi/learning";
 import { orgRuleSchema } from "@onecli/api/lib/openapi/org-rules";
 import {
+  legacyServiceRuleBookSchema,
+  serviceRuleBookSchema,
+  serviceRuleImportAnswerSchema,
+  serviceRulesSchema,
+} from "@onecli/api/lib/openapi/service-rules";
+import {
   permissionsSchema,
   serviceDetailsSchema,
   serviceSchema,
@@ -81,6 +87,10 @@ const READ: Record<string, z.ZodType> = {
   orgRuleSchema,
   permissionsSchema,
   serviceDetailsSchema,
+  legacyServiceRuleBookSchema,
+  serviceRuleBookSchema,
+  serviceRuleImportAnswerSchema,
+  serviceRulesSchema,
   serviceSchema,
   sourceSchema,
   usageSchema,

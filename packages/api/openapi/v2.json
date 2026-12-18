@@ -1918,6 +1918,21 @@
         ],
         "type": "object"
       },
+      "ImportServiceRuleBook": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/ServiceRuleBookDocument"
+          },
+          "dryRun": {
+            "description": "Preview the outcome and write nothing. This is the default.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "Key": {
         "properties": {
           "authKeyCount": {
@@ -2023,6 +2038,32 @@
           "results": {
             "$ref": "#/components/schemas/LearningResults"
           },
+          "serviceIds": {
+            "description": "The services whose value the requests carried. Ids only.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "services": {
+            "description": "The names of the path's services you can use now. A service you cannot use, or a deleted one, is left out.",
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "vaultIds": {
             "items": {
               "type": "string"
@@ -2039,6 +2080,8 @@
           "distinctPaths",
           "examplePath",
           "vaultIds",
+          "serviceIds",
+          "services",
           "firstSeenAt",
           "lastSeenAt",
           "results",
@@ -2058,7 +2101,7 @@
             "type": "string"
           },
           "rateLimit": {
-            "description": "\"N per window\" on an allow. Never on a deny.",
+            "description": "\"N per window\" on an allow. A limit on a deny is kept but not applied while refused.",
             "properties": {
               "count": {
                 "maximum": 1000000,
@@ -2326,6 +2369,94 @@
           "approval",
           "rateLimited",
           "unknown"
+        ],
+        "type": "object"
+      },
+      "LegacyServiceRuleBook": {
+        "properties": {
+          "exportedAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "properties": {
+                "conditions": {
+                  "$ref": "#/components/schemas/ServiceRuleConditions"
+                },
+                "control": {
+                  "$ref": "#/components/schemas/ServiceRuleBookControl"
+                },
+                "identities": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceRuleIdentity"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "targets": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceRuleBookTarget"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "control",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema": {
+            "enum": [
+              "onecli.service-rules/v1"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "properties": {
+              "hosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "app",
+                  "api_key",
+                  "llm_key"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "hosts"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "schema",
+          "exportedAt",
+          "service",
+          "rules"
         ],
         "type": "object"
       },
@@ -4168,6 +4299,636 @@
         },
         "required": [
           "service"
+        ],
+        "type": "object"
+      },
+      "ServiceRule": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "type": "string"
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/ServiceRuleConditions"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleIdentity"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rateLimit": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rateLimitWindow": {
+            "enum": [
+              "minute",
+              "hour",
+              "day",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requireApproval": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "targets": {
+            "description": "Only the rule's targets that match this service.",
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "source",
+          "enabled",
+          "action",
+          "requireApproval",
+          "rateLimit",
+          "rateLimitWindow",
+          "conditions",
+          "identities",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBook": {
+        "properties": {
+          "info": {
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "version",
+              "description"
+            ],
+            "type": "object"
+          },
+          "openapi": {
+            "enum": [
+              "3.1.0"
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "additionalProperties": {
+              "properties": {
+                "x-onecli-rules": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceRuleBookPathRule"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "x-onecli-rules"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "x-onecli-rule-book": {
+            "$ref": "#/components/schemas/ServiceRuleBookExtension"
+          }
+        },
+        "required": [
+          "openapi",
+          "info",
+          "paths",
+          "x-onecli-rule-book"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBookControl": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "rateLimit": {
+            "properties": {
+              "count": {
+                "maximum": 1000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window": {
+                "enum": [
+                  "minute",
+                  "hour",
+                  "day"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "count",
+              "window"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "rateLimit"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBookDocument": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ServiceRuleBook"
+          },
+          {
+            "$ref": "#/components/schemas/LegacyServiceRuleBook"
+          }
+        ]
+      },
+      "ServiceRuleBookExtension": {
+        "properties": {
+          "exportedAt": {
+            "description": "ISO 8601.",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleBookRule"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema": {
+            "enum": [
+              "onecli.service-rules/v2"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "properties": {
+              "hosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "app",
+                  "api_key",
+                  "llm_key"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "hosts"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "schema",
+          "exportedAt",
+          "service",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBookPathRule": {
+        "properties": {
+          "conditions": {
+            "$ref": "#/components/schemas/ServiceRuleConditions"
+          },
+          "control": {
+            "$ref": "#/components/schemas/ServiceRuleBookControl"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hostPattern": {
+            "type": "string"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleIdentity"
+            },
+            "type": "array"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pathPattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "hostPattern",
+          "pathPattern",
+          "method",
+          "control"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBookRule": {
+        "properties": {
+          "conditions": {
+            "$ref": "#/components/schemas/ServiceRuleConditions"
+          },
+          "control": {
+            "$ref": "#/components/schemas/ServiceRuleBookControl"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleIdentity"
+            },
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleBookTarget"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "control",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleBookTarget": {
+        "properties": {
+          "hostPattern": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "method": {
+            "maxLength": 10,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pathPattern": {
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hostPattern",
+          "pathPattern",
+          "method"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleCondition": {
+        "properties": {
+          "key": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "contains"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "body"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "operator",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleConditions": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleCondition"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          {
+            "properties": {
+              "repositories": {
+                "items": {
+                  "maxLength": 400,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "repositories"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "folders": {
+                "items": {
+                  "maxLength": 1024,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "folders"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "driveFolders": {
+                "items": {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "driveFolders"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ServiceRuleIdentity": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "user",
+              "group"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleImportAnswer": {
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRuleImportOutcome"
+            },
+            "type": "array"
+          },
+          "invalid": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dryRun",
+          "entries",
+          "created",
+          "skipped",
+          "invalid"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleImportOutcome": {
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "create",
+              "exists",
+              "invalid"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "ServiceRuleTarget": {
+        "properties": {
+          "hostPattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "network",
+              "secret",
+              "app"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "The target in words, for the screen.",
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pathPattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "hostPattern",
+          "pathPattern",
+          "method"
+        ],
+        "type": "object"
+      },
+      "ServiceRules": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRule"
+            },
+            "type": "array"
+          },
+          "service": {
+            "properties": {
+              "hosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "app",
+                  "api_key",
+                  "llm_key"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "vaultId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "vaultId",
+              "hosts"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "service",
+          "rules"
         ],
         "type": "object"
       },
@@ -13108,6 +13869,375 @@
           ],
           "keyPermission": "manage",
           "role": "member"
+        }
+      }
+    },
+    "/v2/services/{id}/rules": {
+      "get": {
+        "description": "The organization rules that decide requests for this service: a network target whose host (and path) can meet the service's hosts, an app target for the service's provider, or a secret target for every key at the vault level — and a rule narrowed to other vaults left out. In rule order, switched-off rules included.",
+        "parameters": [
+          {
+            "description": "The service's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The service's id.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRules"
+                }
+              }
+            },
+            "description": "The rules that decide this service's requests."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You cannot use this service's vault."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such service in this organization."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "List a service's rules",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "member"
+        }
+      }
+    },
+    "/v2/services/{id}/rules/export": {
+      "get": {
+        "description": "The service's path rules (network targets) as an OpenAPI 3.1 document: `paths` lists the endpoints and `x-onecli-rule-book` carries the authoritative rule settings (level, limit, enabled, targets). Rules that match the service only at its vault-key level or by its app provider are listed by the service but not carried in the document.",
+        "parameters": [
+          {
+            "description": "The service's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The service's id.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRuleBook"
+                }
+              }
+            },
+            "description": "The service's rule book."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You cannot use this service's vault."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such service in this organization."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "Export a service's rule book",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "member"
+        }
+      }
+    },
+    "/v2/services/{id}/rules/import": {
+      "post": {
+        "description": "Applies a service's rule book (an OpenAPI 3.1 document with x-onecli-rule-book, or a legacy onecli.service-rules/v1 document) as organization rules, narrowed to the service's vault. Writes nothing unless dryRun is false. A rule that already exists is skipped; a rule whose target does not meet the service's hosts, or whose control is impossible, is refused with its reason. At most 200 rules.",
+        "parameters": [
+          {
+            "description": "Optional. 1 to 255 visible characters. A retry with the same key, path and body returns the first answer (with Idempotent-Replayed: true) for 24 hours. The same key with another path or body is 422 idempotency_conflict.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The service's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The service's id.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportServiceRuleBook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRuleImportAnswer"
+                }
+              }
+            },
+            "description": "What each rule did, or would do."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "You may not change this organization's rules, or an action the rule uses is not available to it."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Another call with this Idempotency-Key is still running."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The file is not a service rule book, carries no rules, or carries more than the limit."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An auth key (oc_auth_...) or a device key (oc_device_...) was sent from an address with too many failed tries, or with too many tries at once (then Retry-After is 1 and the message says so). Retry-After is the seconds to wait. Only a build that counts failed tries answers this."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected error."
+          }
+        },
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "summary": "Apply a service's rule book",
+        "x-onecli-access": {
+          "credentials": [
+            "key",
+            "deviceKey",
+            "personSession"
+          ],
+          "keyPermission": "manage",
+          "role": "admin"
         }
       }
     },

@@ -171,9 +171,7 @@ export const ServicePermissionsEditor = <TInput,>({
       aria-busy={permissions.isPending}
       className={cn(
         "bg-card w-full",
-        inSheet
-          ? "flex min-h-0 flex-1 flex-col"
-          : "max-w-2xl rounded-lg border",
+        !inSheet && "max-w-2xl rounded-lg border",
       )}
     >
       {inSheet ? (
@@ -216,9 +214,7 @@ export const ServicePermissionsEditor = <TInput,>({
 
       <div
         className={cn(
-          inSheet
-            ? "min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5"
-            : !isKey && read && "space-y-6 p-3",
+          inSheet ? "space-y-6 px-6 py-5" : !isKey && read && "space-y-6 p-3",
         )}
       >
         {permissions.isPending ? (

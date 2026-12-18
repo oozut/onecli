@@ -121,6 +121,7 @@ export const ServicesTable = ({
         </TableBody>
       </Table>
       <ManagePermissionsSheet
+        orgId={orgId}
         service={managed}
         vaultName={vaultName}
         onClose={() => setManaged(null)}

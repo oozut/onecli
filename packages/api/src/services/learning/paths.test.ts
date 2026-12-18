@@ -218,4 +218,16 @@ describe("learnPaths", () => {
     ]);
     expect(learned?.vaultIds).toEqual(["v1", "v2"]);
   });
+
+  it("keeps the services that carried a pattern, once each", () => {
+    const learned = learnPaths([
+      row({ path: "/a", serviceIds: ["svc-b", "svc-a"] }),
+      row({ path: "/a", serviceIds: ["svc-a"] }),
+      row({ path: "/b", serviceIds: ["svc-c"] }),
+    ]);
+    const a = learned.find((p) => p.pathPattern === "/a");
+    const b = learned.find((p) => p.pathPattern === "/b");
+    expect(a?.serviceIds).toEqual(["svc-a", "svc-b"]);
+    expect(b?.serviceIds).toEqual(["svc-c"]);
+  });
 });

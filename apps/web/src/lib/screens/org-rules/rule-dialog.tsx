@@ -405,7 +405,7 @@ export const RuleDialog = ({
                 </>
               ) : null}
             </fieldset>
-          ) : form.does === "ask" ? (
+          ) : form.does !== "allow" ? (
             <p className="text-muted-foreground text-sm">
               A limit applies to Allow rules.
               {keptLimit(form)

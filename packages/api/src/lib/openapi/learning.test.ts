@@ -93,6 +93,8 @@ const learned = {
   distinctPaths: 4,
   examplePath: "/repos/1/issues",
   vaultIds: ["v1"],
+  serviceIds: ["key-1"],
+  services: [{ id: "key-1", name: "Billing key" }],
   firstSeenAt: new Date("2026-01-01T00:00:00Z"),
   lastSeenAt: new Date("2026-01-02T00:00:00Z"),
   results: { allowed: 12, blocked: 0, approval: 0, rateLimited: 0, unknown: 0 },
@@ -203,10 +205,17 @@ describe("GET /v2/org/learning/paths", () => {
     const res = await app.request("/v2/org/learning/paths", authed);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      data: { lastSeenAt: string; pathPattern: string }[];
+      data: {
+        lastSeenAt: string;
+        pathPattern: string;
+        services: { id: string; name: string }[];
+      }[];
     };
     expect(body.data[0]?.pathPattern).toBe("/repos/*/issues");
     expect(body.data[0]?.lastSeenAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(body.data[0]?.services).toEqual([
+      { id: "key-1", name: "Billing key" },
+    ]);
   });
 
   it("takes a vault, and a span up to 90 days", async () => {
