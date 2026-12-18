@@ -12,7 +12,7 @@ import {
 
 export interface ServicePermissionsProps extends Pick<
   ServicePermissionsEditorProps<unknown>,
-  "vaultName" | "layout" | "onCancel"
+  "vaultName" | "layout" | "onCancel" | "after"
 > {
   service: Pick<Service, "id" | "kind" | "name" | "permissionSummary">;
 }
@@ -23,6 +23,7 @@ export const ServicePermissions = ({
   vaultName,
   layout,
   onCancel,
+  after,
 }: ServicePermissionsProps) => {
   const permissions = useServicePermissions(service.id);
   const save = useSaveServicePermissions();
@@ -35,6 +36,7 @@ export const ServicePermissions = ({
       input={(write) => ({ id: service.id, write })}
       layout={layout}
       onCancel={onCancel}
+      after={after}
     />
   );
 };

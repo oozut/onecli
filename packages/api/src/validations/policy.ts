@@ -138,16 +138,10 @@ const ruleShape = {
   targets: z.array(policyTargetSchema).max(100).optional(),
 };
 
-const modifiersRequireAllow = {
-  check: (d: {
-    action: "allow" | "block";
-    rateLimit?: number | null;
-    requireApproval?: boolean | null;
-    rateLimitWindow?: string | null;
-  }) =>
-    d.action !== "block" ||
-    (d.rateLimit == null && d.rateLimitWindow == null && !d.requireApproval),
-  message: "rate-limit and approval modifiers require action = allow",
+const approvalRequiresAllow = {
+  check: (d: { action: "allow" | "block"; requireApproval?: boolean | null }) =>
+    d.action !== "block" || !d.requireApproval,
+  message: "approval requires action = allow",
 };
 const rateLimitPaired = {
   check: (d: { rateLimit?: number | null; rateLimitWindow?: string | null }) =>
@@ -166,8 +160,8 @@ const accessLimitNeedsConnection = {
 
 export const createPolicyRuleSchema = z
   .object(ruleShape)
-  .refine(modifiersRequireAllow.check, {
-    message: modifiersRequireAllow.message,
+  .refine(approvalRequiresAllow.check, {
+    message: approvalRequiresAllow.message,
   })
   .refine(rateLimitPaired.check, { message: rateLimitPaired.message })
   .refine(accessLimitNeedsConnection.check, {

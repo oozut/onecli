@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { Button } from "@onecli/ui/components/button";
@@ -71,6 +71,8 @@ export interface ServicePermissionsEditorProps<TInput> {
   layout?: "card" | "sheet";
   /** In the panel: Cancel with nothing changed closes it. */
   onCancel?: () => void;
+  /** Extra content inside the scrolling area, after the permissions. */
+  after?: ReactNode;
 }
 
 const permissionsProblem = (error: unknown, asks: boolean) =>
@@ -101,6 +103,7 @@ export const ServicePermissionsEditor = <TInput,>({
   problemOf = permissionsProblem,
   layout = "card",
   onCancel,
+  after,
 }: ServicePermissionsEditorProps<TInput>) => {
   const inSheet = layout === "sheet";
   const [edits, setEdits] = useState<PermissionEdits>(NO_EDITS);
@@ -333,6 +336,7 @@ export const ServicePermissionsEditor = <TInput,>({
             ) : null}
           </>
         )}
+        {after ? <div className="border-t pt-4">{after}</div> : null}
       </div>
 
       {changed || inSheet ? (

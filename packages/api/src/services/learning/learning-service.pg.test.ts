@@ -52,6 +52,7 @@ const log = (
     decision?: string | null;
     createdAt?: Date;
     host?: string;
+    serviceIds?: string[];
   } = {},
 ) => {
   n += 1;
@@ -67,7 +68,7 @@ const log = (
     latencyMs: 12,
     injectionCount: 1,
     decision: over.decision ?? "allowed",
-    serviceIds: [],
+    serviceIds: over.serviceIds ?? [],
     createdAt: over.createdAt ?? new Date(),
   };
 };
@@ -118,6 +119,12 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
       },
     });
     await db.workspace.deleteMany({ where: { id: { in: VAULTS } } });
+    await db.secret.deleteMany({
+      where: { id: { startsWith: P } },
+    });
+    await db.appConnection.deleteMany({
+      where: { id: { startsWith: P } },
+    });
     await db.auditLog.deleteMany({ where: { userId: { in: USERS } } });
     await db.organizationMember.deleteMany({
       where: { organizationId: { in: [ORG, OTHER_ORG] } },
@@ -223,6 +230,63 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
     expect(wider.map((path) => path.pathPattern).sort()).toEqual([
       "/old",
       "/recent",
+    ]);
+  });
+
+  it("names the services that carried the requests, as the caller names them", async () => {
+    await db.secret.createMany({
+      data: [
+        {
+          id: `${P}key-billing`,
+          scope: "workspace",
+          workspaceId: V1,
+          organizationId: ORG,
+          name: "Billing key",
+          type: "generic",
+          hostPattern: "api.example.com",
+        },
+        {
+          id: `${P}key-ops`,
+          scope: "workspace",
+          workspaceId: V1,
+          organizationId: ORG,
+          name: "Ops key",
+          type: "generic",
+          hostPattern: "api.example.com",
+        },
+        {
+          id: `${P}key-other-org`,
+          scope: "workspace",
+          workspaceId: OV,
+          organizationId: OTHER_ORG,
+          name: "Other org key",
+          type: "generic",
+          hostPattern: "api.example.com",
+        },
+      ],
+    });
+    await db.requestLog.createMany({
+      data: [
+        log(V1, "/billing/items", {
+          serviceIds: [`${P}key-billing`, `${P}key-ops`],
+        }),
+        log(V1, "/billing/items", {
+          serviceIds: [`${P}key-billing`, `${P}key-other-org`],
+        }),
+      ],
+    });
+    const learned = await learnedPathsFor(owner, {});
+    const billing = learned.find(
+      (path) => path.pathPattern === "/billing/items",
+    );
+    expect(billing?.serviceIds).toEqual([
+      `${P}key-billing`,
+      `${P}key-ops`,
+      `${P}key-other-org`,
+    ]);
+    expect(billing?.services).toEqual([
+      { id: `${P}key-billing`, name: "Billing key" },
+      { id: `${P}key-ops`, name: "Ops key" },
     ]);
   });
 
@@ -397,7 +461,7 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
       ).toBe(1);
     });
 
-    it("keeps a limit on an allow, and refuses a limit on a deny", async () => {
+    it("keeps a limit on an allow, and a limit on a deny", async () => {
       const limited = await importLearnedPaths(
         owner,
         document([
@@ -431,8 +495,12 @@ describe.skipIf(!PROOF_URL)("learning (real PostgreSQL)", () => {
         ]),
         { dryRun: false },
       );
-      expect(refused.invalid).toBe(1);
-      expect(refused.entries[0]?.reason).toContain("rate limit");
+      expect(refused).toMatchObject({ created: 1, invalid: 0 });
+      const refusedRule = await db.policyRuleV2.findFirst({
+        where: { organizationId: ORG, name: { contains: "/never" } },
+      });
+      expect(refusedRule?.rateLimit).toBe(5);
+      expect(refusedRule?.rateLimitWindow).toBe("minute");
     });
 
     it("reads the batched workspace set exactly as the per-scope read", async () => {

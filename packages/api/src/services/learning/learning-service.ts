@@ -13,8 +13,10 @@ import {
 } from "../policy-simulate/load-rules";
 import { networkHostPatternShapeError } from "../../validations/secret";
 import { createPolicyRule } from "../policy-service";
+import { loadEnforcedOrgRules, ruleFingerprint } from "../rule-fingerprint";
 import { profileIdsOfVaults } from "../rule-vault-identities";
 import { readableVaultIds } from "../vault-activity-service";
+import { serviceNamesIn } from "../service-service";
 import {
   learnPaths,
   type GovernedPath,
@@ -61,6 +63,7 @@ const decisionsToRequests = (row: {
   path: string;
   decision: string | null;
   createdAt: Date;
+  serviceIds: string[];
 }): ObservedRequest => ({
   vaultId: row.workspaceId,
   host: row.host,
@@ -68,6 +71,7 @@ const decisionsToRequests = (row: {
   path: row.path,
   decision: row.decision,
   createdAt: row.createdAt,
+  serviceIds: row.serviceIds,
 });
 
 /**
@@ -114,11 +118,18 @@ const governedPaths = async (
   );
 };
 
+/** A learned path with the readable service names the requests carried. */
+export interface LearnedPathView extends LearnedPath {
+  /** The names of the services the caller can use now, in `serviceIds` order.
+   *  A service they cannot use, or a deleted one, is left out. */
+  services: { id: string; name: string }[];
+}
+
 /** The learned paths of one organization's request log. */
 export const learnedPathsFor = async (
   caller: AuthContext,
   { vaultId, days = LEARNING_DEFAULT_DAYS }: LearnParameters,
-): Promise<LearnedPath[]> => {
+): Promise<LearnedPathView[]> => {
   const span = Math.min(Math.max(1, Math.trunc(days)), LEARNING_MAX_DAYS);
   const readable = await readableVaultIds(caller, vaultId);
   if (readable.length === 0) return [];
@@ -137,14 +148,28 @@ export const learnedPathsFor = async (
       path: true,
       decision: true,
       createdAt: true,
+      serviceIds: true,
     },
   });
   if (rows.length === 0) return [];
 
   const observed = rows.map(decisionsToRequests);
   const seenVaults = [...new Set(observed.map((row) => row.vaultId))];
-  const governed = await governedPaths(caller.organizationId, seenVaults);
-  return learnPaths(observed, governed);
+  const [governed, serviceNames] = await Promise.all([
+    governedPaths(caller.organizationId, seenVaults),
+    serviceNamesIn(
+      caller.organizationId,
+      readable,
+      observed.flatMap((row) => row.serviceIds ?? []),
+    ),
+  ]);
+  return learnPaths(observed, governed).map((path) => ({
+    ...path,
+    services: path.serviceIds.flatMap((id) => {
+      const name = serviceNames.get(id);
+      return name === undefined ? [] : [{ id, name }];
+    }),
+  }));
 };
 
 /** What accepting a suggestion writes: an ordinary network rule. */
@@ -419,99 +444,32 @@ const IMPORT_LIMIT_REFUSED = `A document may carry at most ${LEARNING_IMPORT_MAX
 const NOT_YOUR_SLUG = (slug: string) =>
   `No vault of this organization has the slug "${slug}".`;
 
-const DENY_WITH_LIMIT =
-  "A rate limit needs an allow rule: a refused path is never limited.";
-
-/** One identity of one rule, as a comparable string. */
-const fingerprintOf = (
-  host: string,
-  pathPattern: string,
-  control: Pick<LearningControl, "action" | "rateLimit">,
-  slugs: readonly string[],
-  requireApproval: boolean,
-  { method, conditional }: { method: string | null; conditional: boolean },
-): string =>
-  [
-    host,
-    pathPattern,
-    control.action,
-    requireApproval ? "ask" : "",
-    control.rateLimit?.count ?? "",
-    control.rateLimit?.window ?? "",
-    // A rule narrowed by method or by body conditions is not the same rule
-    // as an unconditional import: the fingerprint must say so.
-    method ?? "",
-    conditional ? "cond" : "",
-    [...new Set(slugs)].sort().join(","),
-  ].join("|");
-
 /**
  * The fingerprints of the organization rules enforced now: one per network
  * target, narrowed the way the rule is (its vaults by slug). The same shape
- * `fingerprintOf` builds for an imported path, so a re-import of a document
+ * `ruleFingerprint` builds for an imported path, so a re-import of a document
  * applies nothing twice.
  */
 const enforcedFingerprints = async (
   organizationId: string,
 ): Promise<Set<string>> => {
-  const generation = await db.policyRuleV2.aggregate({
-    where: { scope: "organization", organizationId, status: "published" },
-    _max: { generation: true },
-  });
-  if (generation._max.generation === null) return new Set();
-  const rules = await db.policyRuleV2.findMany({
-    where: {
-      scope: "organization",
-      organizationId,
-      status: "published",
-      generation: generation._max.generation,
-      enabled: true,
-      source: { not: "equipment" },
-    },
-    include: { targets: true, identities: true },
-  });
-  const profileIds = [
-    ...new Set(
-      rules.flatMap((rule) =>
-        rule.identities.flatMap((one) =>
-          one.profileId ? [one.profileId] : [],
-        ),
-      ),
-    ),
-  ];
-  const links =
-    profileIds.length === 0
-      ? []
-      : await db.accessProfileVault.findMany({
-          where: { organizationId, profileId: { in: profileIds } },
-          select: { profileId: true, vaultId: true },
-        });
-  const vaultsOfProfile = new Map<string, string[]>();
-  for (const link of links) {
-    const held = vaultsOfProfile.get(link.profileId) ?? [];
-    held.push(link.vaultId);
-    vaultsOfProfile.set(link.profileId, held);
-  }
-  const vaultIds = [...new Set(links.map((link) => link.vaultId))];
-  const slugs = await vaultSlugsById(organizationId, vaultIds);
-
+  const rules = await loadEnforcedOrgRules(organizationId);
+  const slugs = await vaultSlugsById(
+    organizationId,
+    rules.flatMap((rule) => rule.vaultIds),
+  );
   const fingerprints = new Set<string>();
   for (const rule of rules) {
     const action: LearningAction =
       rule.action === "block" ? "deny" : rule.requireApproval ? "ask" : "allow";
-    const ruleSlugs = [
-      ...new Set(
-        rule.identities.flatMap((one) =>
-          (one.profileId ? (vaultsOfProfile.get(one.profileId) ?? []) : [])
-            .map((id) => slugs.get(id))
-            .flatMap((slug) => (slug ? [slug] : [])),
-        ),
-      ),
-    ];
+    const ruleSlugs = rule.vaultIds.flatMap((id) => {
+      const slug = slugs.get(id);
+      return slug ? [slug] : [];
+    });
     for (const target of rule.targets) {
       if (target.kind !== "network" || target.hostPattern === null) continue;
       fingerprints.add(
-        fingerprintOf(
+        ruleFingerprint(
           target.hostPattern,
           target.pathPattern ?? "*",
           {
@@ -524,11 +482,11 @@ const enforcedFingerprints = async (
                     window: rule.rateLimitWindow as "minute" | "hour" | "day",
                   },
           },
-          ruleSlugs,
-          rule.requireApproval,
           {
+            requireApproval: rule.requireApproval,
             method: target.method,
             conditional: rule.conditions !== null,
+            slugs: ruleSlugs,
           },
         ),
       );
@@ -590,11 +548,6 @@ export const importLearnedPaths = async (
     };
     const requireApproval = path.control.action === "ask";
 
-    if (path.control.action === "deny" && path.control.rateLimit !== null) {
-      entries.push({ ...base, outcome: "invalid", reason: DENY_WITH_LIMIT });
-      invalid += 1;
-      continue;
-    }
     if (path.control.vaultSlugs.length === 0) {
       entries.push({
         ...base,
@@ -617,13 +570,11 @@ export const importLearnedPaths = async (
       continue;
     }
 
-    const fingerprint = fingerprintOf(
+    const fingerprint = ruleFingerprint(
       path.host,
       path.pathPattern,
       path.control,
-      vaultSlugs,
-      requireApproval,
-      { method: null, conditional: false },
+      { requireApproval, slugs: vaultSlugs },
     );
     if (existing.has(fingerprint)) {
       entries.push({ ...base, outcome: "exists" });

@@ -11,6 +11,7 @@ import { registerServiceRoutes } from "./services";
 import { registerConnectFieldRoutes } from "./connect-fields";
 import { registerLlmKeyOrderRoutes } from "./llm-key-order";
 import { registerLlmKeyRestRoutes } from "./llm-key-rests";
+import { registerServiceRuleRoutes } from "./service-rules";
 import { registerAppRoutes } from "./apps";
 import { registerActivityRoutes } from "./activity";
 import { registerUsageRoutes } from "./usage";
@@ -79,6 +80,7 @@ export const createV2App = (options?: V2AppOptions) => {
   registerConnectFieldRoutes(app);
   registerLlmKeyOrderRoutes(app);
   registerLlmKeyRestRoutes(app);
+  registerServiceRuleRoutes(app);
   // Before the session routes: `/agent-sessions/me` must never read as
   // `/agent-sessions/{id}`.
   registerAgentSessionSelfRoutes(app);

@@ -12,6 +12,7 @@ import type {
   ServicePermissions,
   PermissionsWrite,
 } from "@/lib/api/v2-services";
+import type { ServiceRulesView } from "@/lib/api/v2-service-rules";
 import type { Vault } from "@/lib/api/v2-vaults";
 import type {
   AgentSessionListQuery,
@@ -70,6 +71,43 @@ const popup = vi.hoisted(() => ({
   >(),
 }));
 vi.mock("@/lib/connect-popup", () => ({ openConnectPopup: popup.open }));
+
+const serviceRulesApi = vi.hoisted(() => ({
+  list: vi.fn<() => Promise<ServiceRulesView>>(async () => ({
+    service: {
+      id: "svc1",
+      name: "Stripe test key",
+      kind: "api_key",
+      vaultId: "v1",
+      hosts: ["api.stripe.com"],
+    },
+    rules: [],
+  })),
+  exportBook: vi.fn(),
+  importBook: vi.fn(),
+}));
+vi.mock("@/lib/api/v2-service-rules", async (original) => ({
+  ...(await original<typeof import("@/lib/api/v2-service-rules")>()),
+  list: serviceRulesApi.list,
+  exportBook: serviceRulesApi.exportBook,
+  importBook: serviceRulesApi.importBook,
+}));
+
+vi.mock("@/lib/api/me", async (original) => ({
+  ...(await original<typeof import("@/lib/api/me")>()),
+  get: async () => ({
+    user: {
+      id: "u1",
+      email: "demo@example.com",
+      name: "Demo",
+      signsInWithEmail: true,
+    },
+    organizations: [
+      { id: "o1", name: "Org", slug: "org", role: "admin", logoUrl: null },
+    ],
+    activeOrganizationId: "o1",
+  }),
+}));
 
 const appsApi = vi.hoisted(() => ({
   list: vi.fn<() => Promise<V2Page<App>>>(),
@@ -335,6 +373,74 @@ describe("a service: reading", () => {
       expect(nav.shallow.push.mock.calls).toEqual([["/o/o1/v/v1/services"]]),
     );
     expect(nav.router.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the service's rules, with export and import, inside the Permissions tab", async () => {
+    aKey();
+    serviceRulesApi.list.mockResolvedValue({
+      service: {
+        id: "svc1",
+        name: "Stripe test key",
+        kind: "api_key" as const,
+        vaultId: "v1",
+        hosts: ["api.stripe.com"],
+      },
+      rules: [
+        {
+          id: "r1",
+          name: "Ask issues",
+          description: null,
+          source: "custom",
+          enabled: true,
+          action: "allow",
+          requireApproval: true,
+          rateLimit: null,
+          rateLimitWindow: null,
+          conditions: null,
+          identities: [],
+          targets: [
+            {
+              kind: "network",
+              label: "api.stripe.com/v1/issues",
+              hostPattern: "api.stripe.com",
+              pathPattern: "/v1/issues",
+              method: null,
+            },
+          ],
+        },
+      ],
+    });
+    show("svc1", { permissions: true });
+    const panel = within(
+      await screen.findByRole("dialog", { name: "Stripe test key" }),
+    );
+    expect(
+      await panel.findByRole("heading", { name: "Rules" }),
+    ).toBeInTheDocument();
+    expect(panel.getByText("Ask issues")).toBeInTheDocument();
+    expect(panel.getByText("api.stripe.com/v1/issues")).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Export" })).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Import" })).toBeInTheDocument();
+    expect(
+      panel.getByRole("searchbox", { name: "Search rules" }),
+    ).toBeInTheDocument();
+    await userEvent.click(panel.getByRole("button", { name: "Import" }));
+    expect(
+      await screen.findByRole("heading", {
+        name: "Import rules for Stripe test key",
+      }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    serviceRulesApi.list.mockResolvedValue({
+      service: {
+        id: "svc1",
+        name: "Stripe test key",
+        kind: "api_key" as const,
+        vaultId: "v1",
+        hosts: ["api.stripe.com"],
+      },
+      rules: [],
+    });
   });
 
   it("shows an app that signs in with Configure beside its app, its id, no secret row, and Reconnect in its menu", async () => {

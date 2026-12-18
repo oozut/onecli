@@ -24,6 +24,8 @@ export interface ObservedRequest {
   /** `allowed` | `blocked` | `approval` | `rate_limited`; null on old rows. */
   decision: string | null;
   createdAt: Date;
+  /** The services whose value the request carried. */
+  serviceIds?: readonly string[];
 }
 
 /** One network target of one enforced rule, flattened for the coverage test. */
@@ -71,6 +73,8 @@ export interface LearnedPath {
   distinctPaths: number;
   examplePath: string;
   vaultIds: string[];
+  /** The services that carried the requests, in service id order. */
+  serviceIds: string[];
   firstSeenAt: Date;
   lastSeenAt: Date;
   results: LearnedPathResults;
@@ -169,6 +173,7 @@ interface Cluster {
   paths: Set<string>;
   methods: Set<string>;
   vaultIds: Set<string>;
+  serviceIds: Set<string>;
   requests: number;
   firstSeenAt: Date;
   lastSeenAt: Date;
@@ -249,6 +254,7 @@ export const learnPaths = (
         paths: new Set([path]),
         methods: new Set([row.method.toUpperCase()]),
         vaultIds: new Set([row.vaultId]),
+        serviceIds: new Set(row.serviceIds ?? []),
         requests: 1,
         firstSeenAt: row.createdAt,
         lastSeenAt: row.createdAt,
@@ -259,6 +265,7 @@ export const learnPaths = (
     if (seen.paths.size < SAMPLE_PATHS) seen.paths.add(path);
     seen.methods.add(row.method.toUpperCase());
     seen.vaultIds.add(row.vaultId);
+    for (const id of row.serviceIds ?? []) seen.serviceIds.add(id);
     seen.requests += 1;
     if (row.createdAt < seen.firstSeenAt) seen.firstSeenAt = row.createdAt;
     if (row.createdAt > seen.lastSeenAt) seen.lastSeenAt = row.createdAt;
@@ -279,6 +286,7 @@ export const learnPaths = (
       distinctPaths: cluster.paths.size,
       examplePath: paths[0] ?? cluster.pathPattern,
       vaultIds: [...cluster.vaultIds].sort(),
+      serviceIds: [...cluster.serviceIds].sort(),
       firstSeenAt: cluster.firstSeenAt,
       lastSeenAt: cluster.lastSeenAt,
       results: cluster.results,

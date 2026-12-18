@@ -643,7 +643,7 @@ export const assertAccessLimitValid = async (
   if (!isAccessLimit(conditions)) return;
   if (action !== "allow") {
     // A session policy scopes an INJECTED credential; a Block injects nothing, so
-    // the scope would be silently inert. Reject it (mirrors `modifiersRequireAllow`
+    // the scope would be silently inert. Reject it (mirrors `approvalRequiresAllow`
     // and the dialog, which offers Resources only on an Allow).
     throw new ServiceError(
       "UNPROCESSABLE",
@@ -886,14 +886,11 @@ export const updatePolicyRule = async (
       ? input.requireApproval
       : existing.requireApproval;
 
-  if (
-    nextAction === "block" &&
-    (nextRateLimit != null || nextWindow != null || nextApproval)
-  ) {
-    throw new ServiceError(
-      "UNPROCESSABLE",
-      "rate-limit and approval modifiers require action = allow",
-    );
+  // A stored rate limit survives a flip to Block (it simply does not apply
+  // while refused, so turning the rule back to Allow restores it); approval
+  // has no meaning on a Block and is refused there.
+  if (nextAction === "block" && nextApproval) {
+    throw new ServiceError("UNPROCESSABLE", "approval requires action = allow");
   }
   if ((nextRateLimit == null) !== (nextWindow == null)) {
     throw new ServiceError(

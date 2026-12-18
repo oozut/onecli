@@ -31,6 +31,7 @@ import { ServiceFacts } from "./service-facts";
 import { SERVICE_PANEL_TAB_WORDS } from "./service-panel-place";
 import { ServicePanelSkeleton } from "./service-panel-skeleton";
 import { ServicePermissions } from "./service-permissions";
+import { ServiceRules } from "./service-rules";
 import { permissionsNote } from "./service-permissions-editor";
 import { ServicePlainHttp } from "./service-plain-http";
 import { ServiceRest } from "./service-rest";
@@ -244,6 +245,13 @@ export const ServicePanelBody = ({
             vaultName={vaultName}
             layout="sheet"
             onCancel={onClose}
+            after={
+              <ServiceRules
+                orgId={orgId}
+                serviceId={it.id}
+                serviceName={it.name}
+              />
+            }
           />
         </TabsContent>
       </Tabs>

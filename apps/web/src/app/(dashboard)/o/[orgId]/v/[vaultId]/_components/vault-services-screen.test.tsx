@@ -12,6 +12,7 @@ import type {
   ServicePermissions,
   PermissionsWrite,
 } from "@/lib/api/v2-services";
+import type { ServiceRulesView } from "@/lib/api/v2-service-rules";
 import {
   aService,
   aSummary,
@@ -82,6 +83,50 @@ const popup = vi.hoisted(() => ({
   open: vi.fn<(app: string, scope: object) => Window | null>(),
 }));
 vi.mock("@/lib/connect-popup", () => ({ openConnectPopup: popup.open }));
+
+const serviceRulesApi = vi.hoisted(() => ({
+  list: vi.fn<(id: string) => Promise<ServiceRulesView>>(async (id) => ({
+    service: {
+      id,
+      name: "Service",
+      kind: "api_key",
+      vaultId: "v1",
+      hosts: [],
+    },
+    rules: [],
+  })),
+  exportBook: vi.fn(),
+  importBook: vi.fn(),
+}));
+vi.mock("@/lib/api/v2-service-rules", async (original) => ({
+  ...(await original<typeof import("@/lib/api/v2-service-rules")>()),
+  ...serviceRulesApi,
+}));
+
+const orgRulesApi = vi.hoisted(() => ({
+  update: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock("@/lib/api/v2-org-rules", async (original) => ({
+  ...(await original<typeof import("@/lib/api/v2-org-rules")>()),
+  ...orgRulesApi,
+}));
+
+vi.mock("@/lib/api/me", async (original) => ({
+  ...(await original<typeof import("@/lib/api/me")>()),
+  get: async () => ({
+    user: {
+      id: "u1",
+      email: "demo@example.com",
+      name: "Demo",
+      signsInWithEmail: true,
+    },
+    organizations: [
+      { id: "o1", name: "Org", slug: "org", role: "admin", logoUrl: null },
+    ],
+    activeOrganizationId: "o1",
+  }),
+}));
 
 const appsApi = vi.hoisted(() => ({
   list: vi.fn<() => Promise<V2Page<App>>>(),
@@ -210,6 +255,9 @@ afterEach(() => {
   orderApi.getLlmKeyOrder.mockResolvedValue([]);
   restsApi.getLlmKeyRests.mockClear();
   restsApi.getLlmKeyRests.mockResolvedValue([]);
+  serviceRulesApi.list.mockClear();
+  orgRulesApi.update.mockReset();
+  orgRulesApi.remove.mockReset();
   nav.reset();
 });
 
@@ -676,6 +724,109 @@ describe("a vault: reading", () => {
       expect(servicesApi.permissions).toHaveBeenCalledWith("svc2");
       // The list was not read again for it.
       expect(servicesApi.list).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows an app's rules, with search, export and import, inside its Permissions tab", async () => {
+      listed();
+      serviceRulesApi.list.mockResolvedValueOnce({
+        service: {
+          id: "svc2",
+          name: "GitHub",
+          kind: "app",
+          vaultId: "v1",
+          hosts: ["api.github.com", "github.com"],
+        },
+        rules: [
+          {
+            id: "r1",
+            name: "Ask GitHub issues",
+            description: null,
+            source: "custom",
+            enabled: true,
+            action: "allow",
+            requireApproval: true,
+            rateLimit: null,
+            rateLimitWindow: null,
+            conditions: null,
+            identities: [],
+            targets: [
+              {
+                kind: "app",
+                label: "github tools: list_issues",
+                hostPattern: null,
+                pathPattern: null,
+                method: null,
+              },
+            ],
+          },
+          {
+            id: "r2",
+            name: "Refuse GitHub pulls",
+            description: null,
+            source: "custom",
+            enabled: true,
+            action: "block",
+            requireApproval: false,
+            rateLimit: null,
+            rateLimitWindow: null,
+            conditions: null,
+            identities: [],
+            targets: [
+              {
+                kind: "network",
+                label: "api.github.com/repos/*/pulls",
+                hostPattern: "api.github.com",
+                pathPattern: "/repos/*/pulls",
+                method: null,
+              },
+            ],
+          },
+        ],
+      });
+      orgRulesApi.update.mockResolvedValue({ id: "r1" });
+      show();
+      await userEvent.click(
+        await screen.findByRole("link", {
+          name: "Manage permissions of GitHub",
+        }),
+      );
+      const panel = within(
+        await screen.findByRole("dialog", { name: "GitHub" }),
+      );
+      expect(await panel.findByText("create_issue")).toBeInTheDocument();
+      expect(
+        await panel.findByRole("heading", { name: "Rules" }),
+      ).toBeInTheDocument();
+      expect(panel.getByText("Ask GitHub issues")).toBeInTheDocument();
+      expect(panel.getByText("github tools: list_issues")).toBeInTheDocument();
+      expect(panel.getByText("Refuse GitHub pulls")).toBeInTheDocument();
+      expect(
+        panel.getByText("api.github.com/repos/*/pulls"),
+      ).toBeInTheDocument();
+      expect(panel.getByRole("button", { name: "Export" })).toBeInTheDocument();
+      expect(panel.getByRole("button", { name: "Import" })).toBeInTheDocument();
+      expect(serviceRulesApi.list).toHaveBeenCalledWith("svc2");
+
+      const search = panel.getByRole("searchbox", { name: "Search rules" });
+      await userEvent.type(search, "pulls");
+      expect(panel.queryByText("Ask GitHub issues")).toBeNull();
+      expect(panel.getByText("Refuse GitHub pulls")).toBeInTheDocument();
+      expect(panel.getByText("Showing 1 of 2 rules")).toBeInTheDocument();
+      await userEvent.click(panel.getByRole("button", { name: "Clear" }));
+
+      const askRow = panel.getByText("Ask GitHub issues").closest("li");
+      const row = within(askRow!);
+      await userEvent.click(row.getByRole("radio", { name: "Allow" }));
+      const confirm = await screen.findByRole("alertdialog");
+      await userEvent.click(
+        within(confirm).getByRole("button", { name: "Make allow" }),
+      );
+      await waitFor(() =>
+        expect(orgRulesApi.update).toHaveBeenCalledWith("r1", {
+          action: "allow",
+          requireApproval: false,
+        }),
+      );
     });
 
     it("the name opens it on Details, and closing it leaves the list as it was", async () => {

@@ -226,3 +226,33 @@ describe("updatePolicyRuleSchema — conditions", () => {
     );
   });
 });
+describe("createPolicyRuleSchema — rate limits on a block rule", () => {
+  const base = {
+    name: "r",
+    action: "block" as const,
+    targets: [{ kind: "network" as const, hostPattern: "api.example.com" }],
+  };
+
+  it("accepts a stored rate limit on a refuse rule", () => {
+    const parsed = createPolicyRuleSchema.parse({
+      ...base,
+      rateLimit: 5,
+      rateLimitWindow: "minute",
+    });
+    expect(parsed.rateLimit).toBe(5);
+    expect(parsed.rateLimitWindow).toBe("minute");
+  });
+
+  it("still refuses approval on a refuse rule", () => {
+    const res = createPolicyRuleSchema.safeParse({
+      ...base,
+      requireApproval: true,
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("still requires rateLimit and rateLimitWindow together", () => {
+    const res = createPolicyRuleSchema.safeParse({ ...base, rateLimit: 5 });
+    expect(res.success).toBe(false);
+  });
+});

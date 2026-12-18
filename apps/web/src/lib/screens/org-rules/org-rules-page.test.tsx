@@ -641,6 +641,110 @@ describe("Organization rules", () => {
     });
   });
 
+  it("filters learned paths by domain and by key or app", async () => {
+    const base = {
+      methods: ["GET"],
+      requests: 2,
+      distinctPaths: 1,
+      vaultIds: ["v1"],
+      firstSeenAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-02T00:00:00.000Z",
+      results: {
+        allowed: 2,
+        blocked: 0,
+        approval: 0,
+        rateLimited: 0,
+        unknown: 0,
+      },
+      governedBy: null,
+    };
+    learningApi.list.mockResolvedValue({
+      data: [
+        {
+          ...base,
+          key: "api.github.com /repos/*/issues",
+          host: "api.github.com",
+          pathPattern: "/repos/*/issues",
+          examplePath: "/repos/1/issues",
+          serviceIds: ["k1"],
+          services: [{ id: "k1", name: "GitHub prod" }],
+        },
+        {
+          ...base,
+          key: "api.stripe.com /v1/charges",
+          host: "api.stripe.com",
+          pathPattern: "/v1/charges",
+          examplePath: "/v1/charges",
+          serviceIds: ["k2"],
+          services: [{ id: "k2", name: "Stripe key" }],
+        },
+      ],
+    });
+    show([]);
+    expect(
+      await screen.findByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("Showing 2 of 2 ungoverned paths")).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    );
+    const search = await screen.findByRole("combobox", {
+      name: "Find a domain or key",
+    });
+    await userEvent.type(search, "stripe");
+    expect(screen.queryByRole("option", { name: "api.github.com" })).toBeNull();
+    await userEvent.click(
+      await screen.findByRole("option", { name: "api.stripe.com" }),
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("Showing 1 of 2 ungoverned paths")).toBeTruthy();
+
+    await userEvent.clear(search);
+    await userEvent.type(search, "git");
+    expect(screen.queryByRole("option", { name: "api.stripe.com" })).toBeNull();
+    expect(screen.getByText("Domains")).toBeTruthy();
+    expect(screen.getByText("Keys and apps")).toBeTruthy();
+    await userEvent.click(
+      await screen.findByRole("option", { name: "api.github.com" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "GitHub prod" }),
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    ).toHaveAttribute("title", "api.github.com · GitHub prod");
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("via GitHub prod")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeNull();
+    expect(screen.getByText("Showing 1 of 2 ungoverned paths")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    ).toHaveAttribute("title", "All domains · All keys and apps");
+    expect(screen.getByText("Showing 2 of 2 ungoverned paths")).toBeTruthy();
+  });
+
   it("draws no suggestion row when every path is already governed", async () => {
     learningApi.list.mockResolvedValue({
       data: [
@@ -678,5 +782,38 @@ describe("Organization rules", () => {
       await screen.findByText("No ungoverned paths in the last 30 days."),
     ).toBeTruthy();
     expect(screen.queryByText("12 requests · 4 paths · GET")).toBeNull();
+  });
+  it("finds a rule by its name, target or level from the search box", async () => {
+    show([
+      rule(),
+      rule({
+        id: "r2",
+        name: "Ask GitHub issues",
+        action: "allow",
+        requireApproval: true,
+        targets: [
+          {
+            kind: "network",
+            hostPattern: "api.github.com",
+            pathPattern: "/repos/*/issues",
+            method: null,
+          },
+        ],
+      }),
+    ]);
+    await screen.findByText("No deletes");
+    const search = screen.getByRole("searchbox", { name: "Search rules" });
+    await userEvent.type(search, "github");
+    expect(screen.queryByText("No deletes")).toBeNull();
+    expect(screen.getByText("Ask GitHub issues")).toBeTruthy();
+    expect(screen.getByText("Showing 1 of 2 rules")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByText("No deletes")).toBeTruthy();
+    const levels = screen.getByRole("group", { name: "Filter by level" });
+    await userEvent.click(
+      within(levels).getByRole("button", { name: "Refuse" }),
+    );
+    expect(screen.getByText("No deletes")).toBeTruthy();
+    expect(screen.queryByText("Ask GitHub issues")).toBeNull();
   });
 });

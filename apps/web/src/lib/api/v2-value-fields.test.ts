@@ -48,6 +48,12 @@ import {
 } from "@onecli/api/lib/openapi/org-mcp-apps";
 import { orgRuleSchema } from "@onecli/api/lib/openapi/org-rules";
 import {
+  legacyServiceRuleBookSchema,
+  serviceRuleBookSchema,
+  serviceRuleImportAnswerSchema,
+  serviceRulesSchema,
+} from "@onecli/api/lib/openapi/service-rules";
+import {
   keySourceSchema,
   permissionsSchema,
   serviceDetailsSchema,
@@ -110,6 +116,10 @@ const READ: Record<string, z.ZodType> = {
   keySourceSchema,
   permissionsSchema,
   serviceDetailsSchema,
+  legacyServiceRuleBookSchema,
+  serviceRuleBookSchema,
+  serviceRuleImportAnswerSchema,
+  serviceRulesSchema,
   serviceSchema,
   sourceDetailsSchema,
   sourceEntrySchema,

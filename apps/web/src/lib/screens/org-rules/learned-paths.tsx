@@ -25,6 +25,13 @@ import {
   useLearnedPaths,
 } from "@/hooks/use-v2-learning";
 import { requestIdOf } from "@/lib/screens/refusals";
+import {
+  filterLearnedPaths,
+  isFilteringLearnedPaths,
+  learnedDomains,
+  learnedServices,
+} from "./learned-path-filter";
+import { LearnedPathFilterBar } from "./learned-path-filter-bar";
 import { ImportLearningDialog } from "./learning-import";
 
 /** The file an export writes, named after the day it was taken. */
@@ -136,11 +143,16 @@ export const LearnedPaths = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [domain, setDomain] = useState<string | null>(null);
+  const [service, setService] = useState<string | null>(null);
 
-  const ungoverned = (learned.data?.data ?? []).filter(
-    (path) => path.governedBy === null,
-  );
-  const suggestions = ungoverned.slice(0, SHOWN);
+  const allPaths = learned.data?.data ?? [];
+  const ungoverned = allPaths.filter((path) => path.governedBy === null);
+  const domains = learnedDomains(allPaths);
+  const services = learnedServices(allPaths);
+  const filter = { domain, service };
+  const suggestions = filterLearnedPaths(ungoverned, filter).slice(0, SHOWN);
+  const filtering = isFilteringLearnedPaths(filter);
 
   const takeExport = async () => {
     setTransferError(null);
@@ -218,69 +230,115 @@ export const LearnedPaths = () => {
           The learned paths could not be read. Import and export are still
           available.
         </p>
-      ) : suggestions.length === 0 ? (
+      ) : ungoverned.length === 0 ? (
         <p className="text-muted-foreground text-xs">
           No ungoverned paths in the last {DAYS} days.
         </p>
       ) : (
-        <div className="bg-card rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Path</TableHead>
-                <TableHead>Seen</TableHead>
-                <TableHead>Outcome</TableHead>
-                <TableHead className="w-56 pr-4">
-                  <span className="sr-only">Turn into a rule</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {suggestions.map((path) => {
-                const outcome = outcomeLine(path);
-                return (
-                  <TableRow key={path.key}>
-                    <TableCell className="max-w-80 pl-4">
-                      <span
-                        className="block truncate font-mono text-xs"
-                        title={`${path.host}${path.pathPattern}`}
-                      >
-                        <span className="text-muted-foreground">
-                          {path.host}
-                        </span>
-                        {path.pathPattern}
-                      </span>
-                      <span
-                        className="text-muted-foreground block truncate text-xs"
-                        title={path.examplePath}
-                      >
-                        e.g. {path.examplePath}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs whitespace-nowrap">
-                      {seenLine(path)}
-                      <span className="text-muted-foreground block">
-                        last {since(path.lastSeenAt)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {outcome === null ? (
-                        <Badge variant="allow">
-                          <Check aria-hidden="true" />
-                          All allowed
-                        </Badge>
-                      ) : (
-                        outcome
-                      )}
-                    </TableCell>
-                    <TableCell className="pr-4">
-                      <Actions path={path} busy={busy} onTake={take} />
-                    </TableCell>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <LearnedPathFilterBar
+              domains={domains}
+              services={services}
+              filter={filter}
+              onChange={(next) => {
+                setDomain(next.domain);
+                setService(next.service);
+              }}
+            />
+            {filtering ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDomain(null);
+                  setService(null);
+                }}
+              >
+                Clear
+              </Button>
+            ) : null}
+            <span className="text-muted-foreground text-xs">
+              Showing {suggestions.length} of {ungoverned.length} ungoverned
+              paths
+            </span>
+          </div>
+          {suggestions.length === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              No ungoverned paths match these filters.
+            </p>
+          ) : (
+            <div className="bg-card rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Path</TableHead>
+                    <TableHead>Seen</TableHead>
+                    <TableHead>Outcome</TableHead>
+                    <TableHead className="w-56 pr-4">
+                      <span className="sr-only">Turn into a rule</span>
+                    </TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                </TableHeader>
+                <TableBody>
+                  {suggestions.map((path) => {
+                    const outcome = outcomeLine(path);
+                    const serviceNames = (path.services ?? [])
+                      .map((one) => one.name)
+                      .join(", ");
+                    return (
+                      <TableRow key={path.key}>
+                        <TableCell className="max-w-80 pl-4">
+                          <span
+                            className="block truncate font-mono text-xs"
+                            title={`${path.host}${path.pathPattern}`}
+                          >
+                            <span className="text-muted-foreground">
+                              {path.host}
+                            </span>
+                            {path.pathPattern}
+                          </span>
+                          <span
+                            className="text-muted-foreground block truncate text-xs"
+                            title={path.examplePath}
+                          >
+                            e.g. {path.examplePath}
+                          </span>
+                          {serviceNames.length === 0 ? null : (
+                            <span
+                              className="text-muted-foreground block truncate text-xs"
+                              title={serviceNames}
+                            >
+                              via {serviceNames}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs whitespace-nowrap">
+                          {seenLine(path)}
+                          <span className="text-muted-foreground block">
+                            last {since(path.lastSeenAt)}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {outcome === null ? (
+                            <Badge variant="allow">
+                              <Check aria-hidden="true" />
+                              All allowed
+                            </Badge>
+                          ) : (
+                            outcome
+                          )}
+                        </TableCell>
+                        <TableCell className="pr-4">
+                          <Actions path={path} busy={busy} onTake={take} />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
       )}
       {accept.isError ? (
