@@ -127,7 +127,7 @@ const show = (rules: OrgRule[] | Error) => {
   });
   return render(
     <QueryClientProvider client={client}>
-      <OrgRulesPage />
+      <OrgRulesPage orgId="org-1" />
     </QueryClientProvider>,
   );
 };
@@ -156,7 +156,7 @@ describe("Organization rules", () => {
     const client = new QueryClient();
     render(
       <QueryClientProvider client={client}>
-        <OrgRulesPage />
+        <OrgRulesPage orgId="org-1" />
       </QueryClientProvider>,
     );
     expect(screen.getByText("Loading the rules")).toBeTruthy();
@@ -626,6 +626,9 @@ describe("Organization rules", () => {
     show([]);
     expect(await screen.findByText("Learned paths")).toBeTruthy();
     expect(await screen.findByText("12 requests · 4 paths · GET")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "All learned paths" }),
+    ).toHaveAttribute("href", "/o/org-1/settings/rules/learned");
     await userEvent.click(
       screen.getByRole("button", {
         name: "Allow api.example.com/repos/*/issues",
@@ -743,6 +746,85 @@ describe("Organization rules", () => {
       screen.getByRole("combobox", { name: "Filter learned paths" }),
     ).toHaveAttribute("title", "All domains · All keys and apps");
     expect(screen.getByText("Showing 2 of 2 ungoverned paths")).toBeTruthy();
+  });
+
+  it("groups already applied paths by key or app and by domain", async () => {
+    const governed = {
+      ruleId: "r1",
+      ruleName: "Allow GitHub repos",
+      scope: "organization",
+      action: "allow",
+      requireApproval: false,
+    };
+    learningApi.list.mockResolvedValue({
+      data: [
+        {
+          key: "api.github.com /repos/*/issues",
+          host: "api.github.com",
+          pathPattern: "/repos/*/issues",
+          methods: ["GET"],
+          requests: 12,
+          distinctPaths: 4,
+          examplePath: "/repos/1/issues",
+          vaultIds: ["v1"],
+          serviceIds: ["k1"],
+          services: [{ id: "k1", name: "GitHub prod" }],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: {
+            allowed: 12,
+            blocked: 0,
+            approval: 0,
+            rateLimited: 0,
+            unknown: 0,
+          },
+          governedBy: governed,
+        },
+        {
+          key: "api.stripe.com /v1/charges",
+          host: "api.stripe.com",
+          pathPattern: "/v1/charges",
+          methods: ["GET"],
+          requests: 5,
+          distinctPaths: 1,
+          examplePath: "/v1/charges",
+          vaultIds: ["v1"],
+          serviceIds: ["k2"],
+          services: [{ id: "k2", name: "Stripe key" }],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: {
+            allowed: 5,
+            blocked: 0,
+            approval: 0,
+            rateLimited: 0,
+            unknown: 0,
+          },
+          governedBy: governed,
+        },
+      ],
+    });
+    show([]);
+    expect(await screen.findByText("Already applied")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 4, name: "GitHub prod" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 4, name: "Stripe key" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Showing 2 of 2 applied paths")).toBeTruthy();
+    const grouping = screen.getByRole("group", {
+      name: "Group applied paths by",
+    });
+    await userEvent.click(
+      within(grouping).getByRole("button", { name: "Domain" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 4, name: "api.github.com" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 4, name: "api.stripe.com" }),
+    ).toBeTruthy();
   });
 
   it("draws no suggestion row when every path is already governed", async () => {

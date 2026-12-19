@@ -46,7 +46,7 @@ type Editing = { rule: OrgRule | null; key: number } | null;
  * the API's answer: a person it refuses sees "not found", the same as an
  * id that does not exist.
  */
-export const OrgRulesPage = () => {
+export const OrgRulesPage = ({ orgId }: { orgId: string }) => {
   const rules = useOrgRules();
   const vaults = useVaultNames();
   const vaultNames = new Map(
@@ -181,7 +181,7 @@ export const OrgRulesPage = () => {
       >
         {RULES_LINE}
       </SettingsLine>
-      <LearnedPaths />
+      <LearnedPaths orgId={orgId} />
       {body()}
       {editing ? (
         <RuleDialog

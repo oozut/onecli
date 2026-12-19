@@ -75,6 +75,7 @@ const SCREEN_PAGES = [
   "settings/apps",
   "settings/rules",
   "settings/mcp",
+  "settings/rules/learned",
   "settings/plan",
   "settings/members",
   "settings/groups",

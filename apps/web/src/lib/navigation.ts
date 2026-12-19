@@ -73,6 +73,7 @@ export type ScreenPage =
   | "settings/apps"
   | "settings/rules"
   | "settings/mcp"
+  | "settings/rules/learned"
   | "settings/plan"
   | "settings/members"
   | "settings/groups"
@@ -81,6 +82,10 @@ export type ScreenPage =
 
 export const screenPath = (orgId: string, page: ScreenPage = ""): string =>
   page === "" ? `/o/${seg(orgId)}` : `/o/${seg(orgId)}/${page}`;
+
+/** `/o/<orgId>/settings/rules/learned`: all learned paths with their grouping. */
+export const learnedPathsPath = (orgId: string): string =>
+  screenPath(orgId, "settings/rules/learned");
 
 /** The person's own profile, outside any organization. */
 export const ACCOUNT_PATH = "/account";

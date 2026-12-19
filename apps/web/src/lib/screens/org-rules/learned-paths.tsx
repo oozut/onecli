@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Check, Download, Hand, Radar, Upload } from "lucide-react";
-import { Badge } from "@onecli/ui/components/badge";
+import Link from "next/link";
+import { ArrowUpRight, Download, Radar, Upload } from "lucide-react";
 import { Button } from "@onecli/ui/components/button";
 import { Skeleton } from "@onecli/ui/components/skeleton";
 import {
@@ -25,6 +25,7 @@ import {
   useLearnedPaths,
 } from "@/hooks/use-v2-learning";
 import { requestIdOf } from "@/lib/screens/refusals";
+import { learnedPathsPath } from "@/lib/navigation";
 import {
   filterLearnedPaths,
   isFilteringLearnedPaths,
@@ -32,6 +33,18 @@ import {
   learnedServices,
 } from "./learned-path-filter";
 import { LearnedPathFilterBar } from "./learned-path-filter-bar";
+import {
+  capLearnedPathGroups,
+  learnedPathGroups,
+  type LearnedPathGrouping,
+} from "./learned-path-groups";
+import {
+  GovernorSummary,
+  LearnedPathActions,
+  OutcomeSummary,
+  PathSummary,
+  SeenSummary,
+} from "./learned-path-parts";
 import { ImportLearningDialog } from "./learning-import";
 
 /** The file an export writes, named after the day it was taken. */
@@ -50,93 +63,22 @@ const download = (document: LearningDocument) => {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
-/** How many suggestions are drawn: the busiest ungoverned paths. */
+/** How many suggestions or applied paths the top-level view draws. */
 const SHOWN = 8;
 
 const DAYS = 30;
 
-/**
- * The one proposal every learned path makes: someone is asked before a path
- * the agents discovered is used. Allow and Never stay one click away; a
- * heuristic never decides.
- */
-const PROPOSED: LearnedPathAction = "ask";
-
-const ACTION_ICON = { allow: Check, ask: Hand, block: Ban } as const;
-const ACTION_LABEL: Record<LearnedPathAction, string> = {
-  allow: "Allow",
-  ask: "Ask first",
-  block: "Never",
-};
-
-const since = (iso: string): string => {
-  const then = new Date(iso).getTime();
-  const minutes = Math.max(1, Math.round((Date.now() - then) / 60_000));
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} d ago`;
-};
-
-/** "12 requests · 4 paths · GET, POST". */
-const seenLine = (path: LearnedPath): string =>
-  [
-    `${path.requests} request${path.requests === 1 ? "" : "s"}`,
-    `${path.distinctPaths} path${path.distinctPaths === 1 ? "" : "s"}`,
-    path.methods.join(", "),
-  ].join(" · ");
-
-/** What the requests of one pattern did, when it is more than "all allowed". */
-const outcomeLine = (path: LearnedPath): string | null => {
-  const { blocked, approval, rateLimited, unknown } = path.results;
-  const parts: string[] = [];
-  if (approval > 0) parts.push(`${approval} asked`);
-  if (blocked > 0) parts.push(`${blocked} refused`);
-  if (rateLimited > 0) parts.push(`${rateLimited} rate-limited`);
-  if (unknown > 0) parts.push(`${unknown} unrecorded`);
-  return parts.length > 0 ? parts.join(" · ") : null;
-};
-
-const Actions = ({
-  path,
-  busy,
-  onTake,
-}: {
-  path: LearnedPath;
-  busy: string | null;
-  onTake: (path: LearnedPath, action: LearnedPathAction) => void;
-}) => (
-  <div className="flex justify-end gap-1">
-    {(["ask", "allow", "block"] as const).map((action) => {
-      const Icon = ACTION_ICON[action];
-      return (
-        <Button
-          key={action}
-          variant={action === PROPOSED ? "outline" : "ghost"}
-          size="xs"
-          disabled={busy !== null}
-          aria-label={`${ACTION_LABEL[action]} ${path.host}${path.pathPattern}`}
-          onClick={() => onTake(path, action)}
-        >
-          <Icon aria-hidden="true" />
-          {ACTION_LABEL[action]}
-        </Button>
-      );
-    })}
-  </div>
-);
+const countText = (n: number, one: string, many: string): string =>
+  `${n} ${n === 1 ? one : many}`;
 
 /**
  * Settings > Organization > Rules, above the rules: what the last 30 days of
- * gateway requests say the agents really do, as patterns, and which of those
- * no rule decides yet. One click writes the rule — an ordinary organization
- * rule, narrowed to the vaults the path was seen on — so what was learned
- * becomes what the gateway enforces.
- *
- * The section always draws its header and the Export/Import controls; the
- * suggestion table appears only when there is an ungoverned path.
+ * gateway requests say the agents really do, as patterns. The busiest paths
+ * without a rule are shown first, one click writes the rule; paths a rule
+ * already decides are grouped by the key or app that carried them or by
+ * domain. The full list lives on its own page.
  */
-export const LearnedPaths = () => {
+export const LearnedPaths = ({ orgId }: { orgId: string }) => {
   const learned = useLearnedPaths({ days: DAYS });
   const accept = useAcceptLearnedPath();
   const exportLearning = useExportLearning();
@@ -145,13 +87,24 @@ export const LearnedPaths = () => {
   const [transferError, setTransferError] = useState<string | null>(null);
   const [domain, setDomain] = useState<string | null>(null);
   const [service, setService] = useState<string | null>(null);
+  const [grouping, setGrouping] = useState<LearnedPathGrouping>("key");
 
   const allPaths = learned.data?.data ?? [];
   const ungoverned = allPaths.filter((path) => path.governedBy === null);
+  const applied = allPaths.filter((path) => path.governedBy !== null);
   const domains = learnedDomains(allPaths);
   const services = learnedServices(allPaths);
   const filter = { domain, service };
-  const suggestions = filterLearnedPaths(ungoverned, filter).slice(0, SHOWN);
+  const scopedUngoverned = filterLearnedPaths(ungoverned, filter);
+  const suggestions = scopedUngoverned.slice(0, SHOWN);
+  const appliedGroups = capLearnedPathGroups(
+    learnedPathGroups(filterLearnedPaths(applied, filter), grouping),
+    SHOWN,
+  );
+  const appliedShown = appliedGroups.reduce(
+    (sum, group) => sum + group.shown,
+    0,
+  );
   const filtering = isFilteringLearnedPaths(filter);
 
   const takeExport = async () => {
@@ -190,12 +143,19 @@ export const LearnedPaths = () => {
             <h2 className="font-medium">Learned paths</h2>
             <p className="text-muted-foreground text-xs">
               The paths agents requested over the last {DAYS} days, as patterns.
-              None of these has a rule yet: accepting one makes agents ask first
-              before using it, or keep the whole span in a file.
+              The busiest ones without a rule are shown first: accepting one
+              makes agents ask first before using it, or keep the whole span in
+              a file. Paths a rule already decides are grouped underneath.
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href={learnedPathsPath(orgId)}>
+              <ArrowUpRight aria-hidden="true" />
+              All learned paths
+            </Link>
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -230,12 +190,12 @@ export const LearnedPaths = () => {
           The learned paths could not be read. Import and export are still
           available.
         </p>
-      ) : ungoverned.length === 0 ? (
+      ) : allPaths.length === 0 ? (
         <p className="text-muted-foreground text-xs">
-          No ungoverned paths in the last {DAYS} days.
+          No learned paths in the last {DAYS} days.
         </p>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <LearnedPathFilterBar
               domains={domains}
@@ -258,87 +218,153 @@ export const LearnedPaths = () => {
                 Clear
               </Button>
             ) : null}
-            <span className="text-muted-foreground text-xs">
-              Showing {suggestions.length} of {ungoverned.length} ungoverned
-              paths
-            </span>
           </div>
-          {suggestions.length === 0 ? (
-            <p className="text-muted-foreground text-xs">
-              No ungoverned paths match these filters.
-            </p>
-          ) : (
-            <div className="bg-card rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-4">Path</TableHead>
-                    <TableHead>Seen</TableHead>
-                    <TableHead>Outcome</TableHead>
-                    <TableHead className="w-56 pr-4">
-                      <span className="sr-only">Turn into a rule</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {suggestions.map((path) => {
-                    const outcome = outcomeLine(path);
-                    const serviceNames = (path.services ?? [])
-                      .map((one) => one.name)
-                      .join(", ");
-                    return (
+
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">Not applied yet</h3>
+              {ungoverned.length === 0 ? null : (
+                <span className="text-muted-foreground text-xs">
+                  Showing {suggestions.length} of {ungoverned.length} ungoverned
+                  paths
+                </span>
+              )}
+            </div>
+            {ungoverned.length === 0 ? (
+              <p className="text-muted-foreground text-xs">
+                No ungoverned paths in the last {DAYS} days.
+              </p>
+            ) : suggestions.length === 0 ? (
+              <p className="text-muted-foreground text-xs">
+                No ungoverned paths match these filters.
+              </p>
+            ) : (
+              <div className="bg-card rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">Path</TableHead>
+                      <TableHead>Seen</TableHead>
+                      <TableHead>Outcome</TableHead>
+                      <TableHead className="w-56 pr-4">
+                        <span className="sr-only">Turn into a rule</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {suggestions.map((path) => (
                       <TableRow key={path.key}>
                         <TableCell className="max-w-80 pl-4">
-                          <span
-                            className="block truncate font-mono text-xs"
-                            title={`${path.host}${path.pathPattern}`}
-                          >
-                            <span className="text-muted-foreground">
-                              {path.host}
-                            </span>
-                            {path.pathPattern}
-                          </span>
-                          <span
-                            className="text-muted-foreground block truncate text-xs"
-                            title={path.examplePath}
-                          >
-                            e.g. {path.examplePath}
-                          </span>
-                          {serviceNames.length === 0 ? null : (
-                            <span
-                              className="text-muted-foreground block truncate text-xs"
-                              title={serviceNames}
-                            >
-                              via {serviceNames}
-                            </span>
-                          )}
+                          <PathSummary path={path} />
                         </TableCell>
                         <TableCell className="text-xs whitespace-nowrap">
-                          {seenLine(path)}
-                          <span className="text-muted-foreground block">
-                            last {since(path.lastSeenAt)}
-                          </span>
+                          <SeenSummary path={path} />
                         </TableCell>
                         <TableCell className="text-xs">
-                          {outcome === null ? (
-                            <Badge variant="allow">
-                              <Check aria-hidden="true" />
-                              All allowed
-                            </Badge>
-                          ) : (
-                            outcome
-                          )}
+                          <OutcomeSummary path={path} />
                         </TableCell>
                         <TableCell className="pr-4">
-                          <Actions path={path} busy={busy} onTake={take} />
+                          <LearnedPathActions
+                            path={path}
+                            busy={busy}
+                            onTake={take}
+                          />
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-medium">Already applied</h3>
+                <div
+                  role="group"
+                  aria-label="Group applied paths by"
+                  className="flex flex-wrap gap-1"
+                >
+                  {(["key", "domain"] as const).map((option) => (
+                    <Button
+                      key={option}
+                      type="button"
+                      size="xs"
+                      variant={grouping === option ? "secondary" : "ghost"}
+                      aria-pressed={grouping === option}
+                      onClick={() => setGrouping(option)}
+                    >
+                      {option === "key" ? "Key or app" : "Domain"}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              {applied.length === 0 ? null : (
+                <span className="text-muted-foreground text-xs">
+                  Showing {appliedShown} of {applied.length} applied paths
+                </span>
+              )}
             </div>
-          )}
+            {applied.length === 0 ? (
+              <p className="text-muted-foreground text-xs">
+                No applied paths in the last {DAYS} days.
+              </p>
+            ) : appliedGroups.length === 0 ? (
+              <p className="text-muted-foreground text-xs">
+                No applied paths match these filters.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {appliedGroups.map((group) => (
+                  <div
+                    key={group.id}
+                    className="bg-card overflow-hidden rounded-lg border"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+                      <h4 className="text-sm font-medium">{group.label}</h4>
+                      <span className="text-muted-foreground text-xs">
+                        {countText(group.pathCount, "path", "paths")} ·{" "}
+                        {countText(group.requests, "request", "requests")}
+                        {group.shown < group.pathCount
+                          ? ` · showing ${String(group.shown)}`
+                          : ""}
+                      </span>
+                    </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="pl-4">Path</TableHead>
+                          <TableHead>Seen</TableHead>
+                          <TableHead>Outcome</TableHead>
+                          <TableHead className="pr-4">Rule</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {group.paths.map((path) => (
+                          <TableRow key={path.key}>
+                            <TableCell className="max-w-80 pl-4">
+                              <PathSummary path={path} />
+                            </TableCell>
+                            <TableCell className="text-xs whitespace-nowrap">
+                              <SeenSummary path={path} />
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              <OutcomeSummary path={path} />
+                            </TableCell>
+                            <TableCell className="pr-4 text-xs">
+                              <GovernorSummary path={path} />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
       {accept.isError ? (
