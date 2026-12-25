@@ -71,8 +71,9 @@ export interface ServicePermissionsEditorProps<TInput> {
   layout?: "card" | "sheet";
   /** In the panel: Cancel with nothing changed closes it. */
   onCancel?: () => void;
-  /** Extra content inside the scrolling area, after the permissions. */
-  after?: ReactNode;
+  /** Extra content inside the scrolling area, before the permissions so it
+   *  opens in view even when an app has many tool rows. */
+  before?: ReactNode;
 }
 
 const permissionsProblem = (error: unknown, asks: boolean) =>
@@ -103,7 +104,7 @@ export const ServicePermissionsEditor = <TInput,>({
   problemOf = permissionsProblem,
   layout = "card",
   onCancel,
-  after,
+  before,
 }: ServicePermissionsEditorProps<TInput>) => {
   const inSheet = layout === "sheet";
   const [edits, setEdits] = useState<PermissionEdits>(NO_EDITS);
@@ -226,6 +227,8 @@ export const ServicePermissionsEditor = <TInput,>({
             : !isKey && read && "space-y-6 p-3",
         )}
       >
+        {before ? <div className="border-b pb-4">{before}</div> : null}
+
         {permissions.isPending ? (
           <ServicePermissionsSkeleton
             isKey={isKey}
@@ -336,7 +339,6 @@ export const ServicePermissionsEditor = <TInput,>({
             ) : null}
           </>
         )}
-        {after ? <div className="border-t pt-4">{after}</div> : null}
       </div>
 
       {changed || inSheet ? (

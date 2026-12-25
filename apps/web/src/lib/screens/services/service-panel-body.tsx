@@ -245,7 +245,7 @@ export const ServicePanelBody = ({
             vaultName={vaultName}
             layout="sheet"
             onCancel={onClose}
-            after={
+            before={
               <ServiceRules
                 orgId={orgId}
                 serviceId={it.id}
