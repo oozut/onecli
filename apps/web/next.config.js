@@ -75,6 +75,17 @@ const DEV_API_SOURCES = [
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Local dev only: the homelab's browser reaches this dev server by LAN and
+  // Tailscale address, and Next dev refuses cross-origin HMR/assets without
+  // this list (the page loads but never hydrates or redirects).
+  allowedDevOrigins: [
+    "localhost",
+    "127.0.0.1",
+    "192.168.4.38",
+    "100.110.254.35",
+    "gc-HP-Z620-Workstation",
+    "gc-hp-z620-workstation.minotaur-wezen.ts.net",
+  ],
   // ONECLI_COMPRESS off: the edge in front compresses. Self-host prod:
   // Next.js compresses.
   // Dev: OFF — the dev server's gzip middleware buffers proxied responses, and
