@@ -28,8 +28,9 @@ const KEY_ANSWERS = [
   "StartedSignup",
 ];
 
-/** Where `key` names something else: a rule condition's header or field. */
-const NOT_A_KEY = ["OrgRule.conditions"];
+/** Where `key` names something else: a rule condition's header or field,
+ *  a learned path's stable id and a service rule condition's field. */
+const NOT_A_KEY = ["OrgRule.conditions", "LearnedPath", "ServiceRuleCondition"];
 
 /** The value-named fields a `/v2` answer may have, and where. */
 const SHOWN_ONCE = [

@@ -67,6 +67,7 @@ const ROUTES: ReadonlyArray<readonly [string, Draw]> = [
   ["/o/[orgId]/settings/apps", settingsTab(<OrgAppsSkeleton />)],
   ["/o/[orgId]/settings/apps/[provider]", settingsTab(<OrgAppSkeleton />)],
   ["/o/[orgId]/settings/rules", settingsTab(<OrgRulesSkeleton />)],
+  ["/o/[orgId]/settings/rules/learned", settingsTab(<OrgRulesSkeleton />)],
   ["/o/[orgId]/settings/mcp", settingsTab(<OrgMcpAppsSkeleton />)],
   ["/o/[orgId]/settings/api-keys", settingsTab(<KeysScreenSkeleton />)],
   ["/o/[orgId]/settings/sign-in", settingsTab(<SignInScreenSkeleton />)],
