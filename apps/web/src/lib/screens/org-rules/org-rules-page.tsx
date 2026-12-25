@@ -107,7 +107,7 @@ export const OrgRulesPage = ({ orgId }: { orgId: string }) => {
     return (
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <InputGroup className="h-8 max-w-sm flex-1">
+          <InputGroup className="h-8 w-full min-w-0 sm:max-w-sm sm:flex-1">
             <InputGroupAddon>
               <Search aria-hidden="true" />
             </InputGroupAddon>
@@ -115,6 +115,10 @@ export const OrgRulesPage = ({ orgId }: { orgId: string }) => {
               type="search"
               placeholder="Search rules"
               aria-label="Search rules"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={filter.query}
               onChange={(event) =>
                 setFilter((last) => ({ ...last, query: event.target.value }))

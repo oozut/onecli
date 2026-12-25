@@ -303,7 +303,7 @@ export const ServiceRules = ({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="h-8 max-w-sm flex-1">
+            <InputGroup className="h-8 w-full min-w-0 sm:max-w-sm sm:flex-1">
               <InputGroupAddon>
                 <Search aria-hidden="true" />
               </InputGroupAddon>
@@ -311,6 +311,10 @@ export const ServiceRules = ({
                 type="search"
                 placeholder="Search rules"
                 aria-label="Search rules"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
