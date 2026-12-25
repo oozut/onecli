@@ -28,10 +28,11 @@ const ALL_SERVICES = "__all-services__";
 
 const serviceLabel = (
   services: readonly LearnedPathService[],
-  id: string | null,
+  key: string | null,
 ): string | null => {
-  if (id === null) return null;
-  return services.find((service) => service.id === id)?.name ?? id;
+  if (key === null) return null;
+  const match = services.find((service) => service.key === key);
+  return match?.name ?? key;
 };
 
 /** The two choices the field stands for, as one line. */
@@ -72,9 +73,13 @@ export const LearnedPathFilterBar = ({
   const shown = learnedPathFilterLabel(filter, services);
 
   const chooseDomain = (domain: string | null) => {
+    setQuery("");
+    setOpen(false);
     onChange({ ...filter, domain });
   };
   const chooseService = (service: string | null) => {
+    setQuery("");
+    setOpen(false);
     onChange({ ...filter, service });
   };
 
@@ -116,6 +121,10 @@ export const LearnedPathFilterBar = ({
         <Command shouldFilter={false} label="Find a domain or key">
           <CommandInput
             placeholder="Type a domain or key name"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             value={query}
             onValueChange={setQuery}
           />
@@ -189,9 +198,9 @@ export const LearnedPathFilterBar = ({
                 )}
                 {shownServices.map((service) => (
                   <CommandItem
-                    key={service.id}
-                    value={`service:${service.id}`}
-                    onSelect={() => chooseService(service.id)}
+                    key={service.key}
+                    value={`service:${service.key}`}
+                    onSelect={() => chooseService(service.key)}
                   >
                     <span
                       className="min-w-0 flex-1 truncate"
@@ -203,7 +212,7 @@ export const LearnedPathFilterBar = ({
                       aria-hidden="true"
                       className={cn(
                         "size-4",
-                        filter.service === service.id
+                        filter.service === service.key
                           ? "opacity-100"
                           : "opacity-0",
                       )}

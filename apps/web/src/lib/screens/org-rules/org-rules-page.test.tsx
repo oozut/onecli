@@ -714,13 +714,44 @@ describe("Organization rules", () => {
     ).toBeTruthy();
     expect(screen.getByText("Showing 1 of 2 ungoverned paths")).toBeTruthy();
 
-    await userEvent.clear(search);
-    await userEvent.type(search, "git");
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    );
+    const again = await screen.findByRole("combobox", {
+      name: "Find a domain or key",
+    });
+    await userEvent.type(again, "git");
     expect(screen.queryByRole("option", { name: "api.stripe.com" })).toBeNull();
     expect(screen.getByText("Domains")).toBeTruthy();
     expect(screen.getByText("Keys and apps")).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    ).toHaveAttribute("title", "api.stripe.com · All keys and apps");
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeTruthy();
     await userEvent.click(
       await screen.findByRole("option", { name: "api.github.com" }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
     );
     await userEvent.click(
       await screen.findByRole("option", { name: "GitHub prod" }),
@@ -746,6 +777,97 @@ describe("Organization rules", () => {
       screen.getByRole("combobox", { name: "Filter learned paths" }),
     ).toHaveAttribute("title", "All domains · All keys and apps");
     expect(screen.getByText("Showing 2 of 2 ungoverned paths")).toBeTruthy();
+    const pathSearch = screen.getByRole("searchbox", {
+      name: "Search paths, domains, keys or apps",
+    });
+    await userEvent.type(pathSearch, "gihub");
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeNull();
+  });
+
+  it("filters only by the search box text and clears a stale domain filter", async () => {
+    learningApi.list.mockResolvedValue({
+      data: [
+        {
+          key: "api.github.com /repos/*/issues",
+          host: "api.github.com",
+          pathPattern: "/repos/*/issues",
+          methods: ["GET"],
+          requests: 12,
+          distinctPaths: 4,
+          examplePath: "/repos/1/issues",
+          vaultIds: ["v1"],
+          serviceIds: ["k1"],
+          services: [{ id: "k1", name: "GitHub prod" }],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: { allowed: 12, blocked: 0, approval: 0, refused: 0 },
+          governedBy: null,
+        },
+        {
+          key: "api.stripe.com /v1/charges",
+          host: "api.stripe.com",
+          pathPattern: "/v1/charges",
+          methods: ["POST"],
+          requests: 3,
+          distinctPaths: 1,
+          examplePath: "/v1/charges",
+          vaultIds: ["v1"],
+          serviceIds: ["k2"],
+          services: [{ id: "k2", name: "Stripe key" }],
+          firstSeenAt: "2026-01-01T00:00:00.000Z",
+          lastSeenAt: "2026-01-02T00:00:00.000Z",
+          results: { allowed: 3, blocked: 0, approval: 0, refused: 0 },
+          governedBy: null,
+        },
+      ],
+    });
+    show([]);
+    await screen.findByRole("button", {
+      name: "Allow api.stripe.com/v1/charges",
+    });
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "api.stripe.com" }),
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeNull();
+    const search = screen.getByRole("searchbox", {
+      name: "Search paths, domains, keys or apps",
+    });
+    await userEvent.type(search, "git");
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.github.com/repos/*/issues",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("combobox", { name: "Filter learned paths" }),
+    ).toHaveAttribute("title", "All domains · All keys and apps");
+    await userEvent.clear(search);
+    expect(
+      screen.getByRole("button", {
+        name: "Allow api.stripe.com/v1/charges",
+      }),
+    ).toBeTruthy();
   });
 
   it("groups already applied paths by key or app and by domain", async () => {

@@ -1,4 +1,10 @@
 import type { LearnedPath } from "@/lib/api/v2-learning";
+import {
+  displayLearnedServiceName,
+  normalizeLearnedDomain,
+  normalizeLearnedServiceName,
+} from "./learned-path-filter";
+import { matchesLearnedSearch } from "./learned-path-search";
 
 /** Whether a learned path is already decided by a rule. */
 export type LearnedPathStatus = "all" | "unapplied" | "applied";
@@ -30,10 +36,11 @@ export const matchesLearnedPathStatus = (
     ? isLearnedPathApplied(path)
     : !isLearnedPathApplied(path));
 
-const matchesWords = (text: string, query: string): boolean => {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const lower = text.toLowerCase();
-  return words.every((word) => lower.includes(word));
+const governorWords = (path: LearnedPath): string => {
+  const governor = path.governedBy;
+  if (governor === null) return "";
+  if (governor.action === "block") return "refuse never block";
+  return governor.requireApproval ? "ask first approval ask" : "allow allowed";
 };
 
 const searchableText = (path: LearnedPath): string =>
@@ -41,23 +48,22 @@ const searchableText = (path: LearnedPath): string =>
     path.host,
     path.pathPattern,
     path.examplePath,
-    path.methods.join(" "),
-    (path.services ?? []).map((service) => service.name).join(" "),
+    ...(path.services ?? []).map((service) => service.name),
+    ...path.methods,
     path.governedBy?.ruleName ?? "",
-    path.governedBy?.scope ?? "",
-    path.governedBy?.action ?? "",
-    path.governedBy?.requireApproval ? "ask approval" : "",
-    path.governedBy === null ? "not applied yet" : "already applied",
+    governorWords(path),
   ].join(" ");
 
-/** Paths matching a typed query across host, path, services and rule name. */
+/**
+ * Paths matching a typed query across the visible path data: domain,
+ * path pattern and example, carrying key/app names, methods, and the rule
+ * that governs it (when one does).
+ */
 export const matchingLearnedPaths = (
   paths: readonly LearnedPath[],
   query: string,
 ): LearnedPath[] =>
-  query.trim() === ""
-    ? [...paths]
-    : paths.filter((path) => matchesWords(searchableText(path), query));
+  paths.filter((path) => matchesLearnedSearch(searchableText(path), query));
 
 /** The order inside a group: busiest paths first, then the pattern. */
 const byUsage = (a: LearnedPath, b: LearnedPath): number =>
@@ -89,8 +95,9 @@ const groupOf = (
 
 /**
  * The learned paths grouped either by the key or app that carried them or
- * by their domain. A path carried by two services is listed under each;
- * a path with no service id is listed under "No key or app". Groups and
+ * by their normalized domain. A path carried by two differently named
+ * services is listed under each; services sharing one name are one group,
+ * and a path with no service is listed under "No key or app". Groups and
  * paths both put the most-used first.
  */
 export const learnedPathGroups = (
@@ -100,16 +107,22 @@ export const learnedPathGroups = (
   const raw = new Map<string, { label: string; paths: LearnedPath[] }>();
   for (const path of paths) {
     if (grouping === "domain") {
-      groupOf(raw, `domain:${path.host}`, path.host, path);
+      const host = normalizeLearnedDomain(path.host);
+      groupOf(raw, `domain:${host}`, host, path);
       continue;
     }
-    const services = path.services ?? [];
-    if (services.length === 0) {
+    const names = new Map<string, string>();
+    for (const service of path.services ?? []) {
+      const key = normalizeLearnedServiceName(service.name);
+      if (key === "" || names.has(key)) continue;
+      names.set(key, displayLearnedServiceName(service.name));
+    }
+    if (names.size === 0) {
       groupOf(raw, "service:none", "No key or app", path);
       continue;
     }
-    for (const service of services) {
-      groupOf(raw, `service:${service.id}`, service.name, path);
+    for (const [key, name] of names) {
+      groupOf(raw, `service:${key}`, name, path);
     }
   }
   return [...raw.entries()]

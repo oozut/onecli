@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Download, Radar, Upload } from "lucide-react";
+import { ArrowUpRight, Download, Radar, Search, Upload } from "lucide-react";
 import { Button } from "@onecli/ui/components/button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@onecli/ui/components/input-group";
 import { Skeleton } from "@onecli/ui/components/skeleton";
 import {
   Table,
@@ -36,6 +41,7 @@ import { LearnedPathFilterBar } from "./learned-path-filter-bar";
 import {
   capLearnedPathGroups,
   learnedPathGroups,
+  matchingLearnedPaths,
   type LearnedPathGrouping,
 } from "./learned-path-groups";
 import {
@@ -85,6 +91,7 @@ export const LearnedPaths = ({ orgId }: { orgId: string }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [domain, setDomain] = useState<string | null>(null);
   const [service, setService] = useState<string | null>(null);
   const [grouping, setGrouping] = useState<LearnedPathGrouping>("key");
@@ -95,17 +102,34 @@ export const LearnedPaths = ({ orgId }: { orgId: string }) => {
   const domains = learnedDomains(allPaths);
   const services = learnedServices(allPaths);
   const filter = { domain, service };
-  const scopedUngoverned = filterLearnedPaths(ungoverned, filter);
-  const suggestions = scopedUngoverned.slice(0, SHOWN);
+  const search = (next: string) => {
+    setQuery(next);
+    setDomain(null);
+    setService(null);
+  };
+  const narrow = (next: { domain: string | null; service: string | null }) => {
+    setDomain(next.domain);
+    setService(next.service);
+    setQuery("");
+  };
+  const searchedUngoverned = matchingLearnedPaths(
+    filterLearnedPaths(ungoverned, filter),
+    query,
+  );
+  const searchedApplied = matchingLearnedPaths(
+    filterLearnedPaths(applied, filter),
+    query,
+  );
+  const suggestions = searchedUngoverned.slice(0, SHOWN);
   const appliedGroups = capLearnedPathGroups(
-    learnedPathGroups(filterLearnedPaths(applied, filter), grouping),
+    learnedPathGroups(searchedApplied, grouping),
     SHOWN,
   );
   const appliedShown = appliedGroups.reduce(
     (sum, group) => sum + group.shown,
     0,
   );
-  const filtering = isFilteringLearnedPaths(filter);
+  const filtering = isFilteringLearnedPaths(filter) || query.trim().length > 0;
 
   const takeExport = async () => {
     setTransferError(null);
@@ -136,20 +160,21 @@ export const LearnedPaths = ({ orgId }: { orgId: string }) => {
 
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <Radar aria-hidden="true" className="text-muted-foreground mt-0.5" />
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-medium">Learned paths</h2>
-            <p className="text-muted-foreground text-xs">
-              The paths agents requested over the last {DAYS} days, as patterns.
-              The busiest ones without a rule are shown first: accepting one
-              makes agents ask first before using it, or keep the whole span in
-              a file. Paths a rule already decides are grouped underneath.
-            </p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Radar
+            aria-hidden="true"
+            className="text-muted-foreground size-4 shrink-0"
+          />
+          <h2 className="shrink-0 font-medium">Learned paths</h2>
+          <p
+            className="text-muted-foreground min-w-0 text-xs"
+            title={`Paths agents requested over the last ${DAYS} days, as patterns. Accepting a path makes agents ask first before using it. Export keeps the whole span in a file. Paths a rule already decides are grouped below.`}
+          >
+            Last {DAYS} days · accepting a path makes agents ask first
+          </p>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <Button asChild variant="outline" size="sm">
             <Link href={learnedPathsPath(orgId)}>
               <ArrowUpRight aria-hidden="true" />
@@ -197,20 +222,34 @@ export const LearnedPaths = ({ orgId }: { orgId: string }) => {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="h-8 w-full min-w-0 sm:max-w-sm sm:flex-1">
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                placeholder="Search paths, domains, keys or apps"
+                aria-label="Search paths, domains, keys or apps"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => search(event.target.value)}
+              />
+            </InputGroup>
             <LearnedPathFilterBar
               domains={domains}
               services={services}
               filter={filter}
-              onChange={(next) => {
-                setDomain(next.domain);
-                setService(next.service);
-              }}
+              onChange={narrow}
             />
             {filtering ? (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
+                  setQuery("");
                   setDomain(null);
                   setService(null);
                 }}

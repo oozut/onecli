@@ -2,7 +2,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LearnedPath } from "@/lib/api/v2-learning";
 
 const learningApi = vi.hoisted(() => ({ list: vi.fn(), accept: vi.fn() }));
@@ -78,6 +78,11 @@ const show = () => {
   );
 };
 
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
 afterEach(() => {
   vi.clearAllMocks();
   learningApi.list.mockResolvedValue({ data: PATHS });
@@ -90,9 +95,6 @@ describe("all learned paths page", () => {
     async () => {
       learningApi.list.mockResolvedValue({ data: PATHS });
       show();
-      await screen
-        .findByText("All learned paths", { exact: false })
-        .catch(() => undefined);
       await screen.findByRole("heading", { name: "GitHub prod" });
       const headings = screen.getAllByRole("heading", { level: 3 });
       expect(headings.map((heading) => heading.textContent)).toEqual([
@@ -147,7 +149,7 @@ describe("all learned paths page", () => {
       expect(screen.queryByRole("heading", { name: "Stripe key" })).toBeNull();
 
       const search = screen.getByRole("searchbox", {
-        name: "Search learned paths",
+        name: "Search paths, domains, keys or apps",
       });
       await userEvent.clear(search);
       await userEvent.type(search, "stripe");
@@ -164,6 +166,111 @@ describe("all learned paths page", () => {
         action: "allow",
         vaultIds: ["v1"],
       });
+    },
+  );
+
+  it(
+    "keeps partial and Levenshtein search matches",
+    { timeout: 15000 },
+    async () => {
+      learningApi.list.mockResolvedValue({ data: PATHS });
+      show();
+      await screen.findByRole("heading", { name: "GitHub prod" });
+      const search = screen.getByRole("searchbox", {
+        name: "Search paths, domains, keys or apps",
+      });
+      await userEvent.type(search, "git");
+      expect(
+        screen.getByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Stripe key" })).toBeNull();
+      expect(
+        screen.getByRole("button", {
+          name: "Allow api.github.com/repos/*/pulls",
+        }),
+      ).toBeInTheDocument();
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "gihub");
+      expect(
+        screen.getByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Stripe key" })).toBeNull();
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "strpe");
+      expect(
+        screen.getByRole("heading", { name: "Stripe key" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "GitHub prod" })).toBeNull();
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "puls");
+      expect(
+        screen.getByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Stripe key" })).toBeNull();
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "charges");
+      expect(
+        screen.getByRole("heading", { name: "Stripe key" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "GitHub prod" })).toBeNull();
+    },
+  );
+
+  it(
+    "filters grouped paths to the matching group",
+    { timeout: 15000 },
+    async () => {
+      learningApi.list.mockResolvedValue({ data: PATHS });
+      show();
+      await screen.findByRole("heading", { name: "GitHub prod" });
+      await userEvent.click(
+        screen.getByRole("combobox", { name: "Filter learned paths" }),
+      );
+      const search = await screen.findByRole("combobox", {
+        name: "Find a domain or key",
+      });
+      await userEvent.type(search, "stripe");
+      expect(screen.queryByRole("option", { name: "GitHub prod" })).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("combobox", { name: "Filter learned paths" }),
+      ).toHaveAttribute("title", "All domains · All keys and apps");
+      await userEvent.click(
+        await screen.findByRole("option", { name: "Stripe key" }),
+      );
+      expect(
+        screen.getByRole("heading", { name: "Stripe key" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "GitHub prod" })).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Allow api.github.com/repos/*/pulls",
+        }),
+      ).toBeNull();
+      const box = screen.getByRole("searchbox", {
+        name: "Search paths, domains, keys or apps",
+      });
+      await userEvent.type(box, "gihub");
+      expect(
+        await screen.findByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Stripe key" })).toBeNull();
+      expect(
+        screen.getByRole("combobox", { name: "Filter learned paths" }),
+      ).toHaveAttribute("title", "All domains · All keys and apps");
+      await userEvent.clear(box);
+      expect(
+        await screen.findByRole("heading", { name: "Stripe key" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "GitHub prod" }),
+      ).toBeInTheDocument();
     },
   );
 });

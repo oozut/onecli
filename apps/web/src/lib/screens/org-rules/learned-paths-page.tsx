@@ -77,6 +77,16 @@ export const LearnedPathsPage = ({ orgId }: { orgId: string }) => {
   const domains = learnedDomains(allPaths);
   const services = learnedServices(allPaths);
   const filter = { domain, service };
+  const search = (next: string) => {
+    setQuery(next);
+    setDomain(null);
+    setService(null);
+  };
+  const narrow = (next: { domain: string | null; service: string | null }) => {
+    setDomain(next.domain);
+    setService(next.service);
+    setQuery("");
+  };
   const typed = matchingLearnedPaths(
     filterLearnedPaths(allPaths, filter),
     query,
@@ -133,8 +143,8 @@ export const LearnedPathsPage = ({ orgId }: { orgId: string }) => {
         }
       >
         Every path agents requested over the last {DAYS} days, as patterns.
-        Filter by whether a rule already decides it, its domain, its key or app,
-        or words; group the list by the key or app or by domain. The busiest
+        Search by path, domain, key or app, and filter by whether a rule already
+        decides it; group the list by the key or app or by domain. The busiest
         groups and paths come first.
       </SettingsLine>
 
@@ -160,26 +170,27 @@ export const LearnedPathsPage = ({ orgId }: { orgId: string }) => {
         <>
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <InputGroup className="h-8 max-w-sm flex-1">
+              <InputGroup className="h-8 w-full min-w-0 sm:max-w-sm sm:flex-1">
                 <InputGroupAddon>
                   <Search aria-hidden="true" />
                 </InputGroupAddon>
                 <InputGroupInput
                   type="search"
-                  placeholder="Search learned paths"
-                  aria-label="Search learned paths"
+                  placeholder="Search paths, domains, keys or apps"
+                  aria-label="Search paths, domains, keys or apps"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => search(event.target.value)}
                 />
               </InputGroup>
               <LearnedPathFilterBar
                 domains={domains}
                 services={services}
                 filter={filter}
-                onChange={(next) => {
-                  setDomain(next.domain);
-                  setService(next.service);
-                }}
+                onChange={narrow}
               />
               {filtering ? (
                 <Button variant="ghost" size="sm" onClick={clear}>

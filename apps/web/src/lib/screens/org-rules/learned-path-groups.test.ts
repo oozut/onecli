@@ -98,6 +98,35 @@ describe("learned path groups", () => {
     expect(groups[2]?.label).toBe("No key or app");
   });
 
+  it("deduplicates domains and key or app names while grouping", () => {
+    const duplicated = [
+      path({
+        host: "API.GitHub.com:443",
+        pathPattern: "/a",
+        requests: 3,
+        services: [
+          { id: "k1", name: "GitHub   prod" },
+          { id: "k2", name: "gitHub prod" },
+        ],
+      }),
+      path({
+        host: "api.github.com.",
+        pathPattern: "/b",
+        requests: 2,
+        services: [
+          { id: "k3", name: "GitHub prod" },
+          { id: "k4", name: "GitHub prod" },
+        ],
+      }),
+    ];
+    const byDomain = learnedPathGroups(duplicated, "domain");
+    expect(byDomain.map((group) => group.label)).toEqual(["api.github.com"]);
+    expect(byDomain[0]?.paths).toHaveLength(2);
+    const byService = learnedPathGroups(duplicated, "key");
+    expect(byService.map((group) => group.label)).toEqual(["GitHub prod"]);
+    expect(byService[0]?.paths).toHaveLength(2);
+  });
+
   it("caps the paths across groups in group order", () => {
     const capped = capLearnedPathGroups(learnedPathGroups(PATHS, "key"), 2);
     expect(capped).toHaveLength(1);
@@ -121,7 +150,17 @@ describe("learned path groups", () => {
       matchingLearnedPaths(PATHS, "stripe").map((one) => one.pathPattern),
     ).toEqual(["/v1/charges"]);
     expect(matchingLearnedPaths(PATHS, "github prod").length).toBe(3);
-    expect(matchingLearnedPaths(PATHS, "allow github").length).toBe(1);
-    expect(matchingLearnedPaths(PATHS, "not applied").length).toBe(3);
+    expect(matchingLearnedPaths(PATHS, "github").length).toBe(3);
+    expect(matchingLearnedPaths(PATHS, "repos").length).toBe(2);
+    expect(
+      matchingLearnedPaths(PATHS, "charges").map((one) => one.pathPattern),
+    ).toEqual(["/v1/charges"]);
+    expect(
+      matchingLearnedPaths(PATHS, "graphql").map((one) => one.pathPattern),
+    ).toEqual(["/graphql"]);
+    expect(matchingLearnedPaths(PATHS, "allow").length).toBe(1);
+    expect(matchingLearnedPaths(PATHS, "GET").length).toBe(4);
+    expect(matchingLearnedPaths(PATHS, "not applied")).toEqual([]);
+    expect(matchingLearnedPaths(PATHS, "")).toHaveLength(4);
   });
 });

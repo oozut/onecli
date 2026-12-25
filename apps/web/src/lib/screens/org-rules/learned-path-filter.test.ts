@@ -55,10 +55,45 @@ describe("learned path filters", () => {
     expect(learnedDomains(PATHS)).toEqual(["api.github.com", "api.stripe.com"]);
   });
 
-  it("lists each key or app once under its name, sorted", () => {
-    expect(learnedServices(PATHS)).toEqual([
-      { id: "k1", name: "GitHub prod" },
-      { id: "k2", name: "Stripe key" },
+  it("lists each key or app name once, even across services with the same name", () => {
+    const withDuplicates = [
+      ...PATHS,
+      path({
+        host: "api.github.com",
+        pathPattern: "/repos/*/pulls",
+        services: [
+          { id: "k3", name: "gitHub  prod" },
+          { id: "k4", name: "GitHub prod" },
+        ],
+      }),
+    ];
+    expect(learnedServices(withDuplicates)).toEqual([
+      { key: "github prod", name: "GitHub prod" },
+      { key: "stripe key", name: "Stripe key" },
+    ]);
+  });
+
+  it("collapses whitespace in the displayed key or app name", () => {
+    expect(
+      learnedServices([
+        path({
+          host: "api.github.com",
+          pathPattern: "/repos/*/issues",
+          services: [{ id: "k1", name: "  GitHub   prod  " }],
+        }),
+      ]),
+    ).toEqual([{ key: "github prod", name: "GitHub prod" }]);
+  });
+
+  it("lists each domain once, ignoring case, a port and a final dot", () => {
+    const withDuplicates = [
+      ...PATHS,
+      path({ host: "API.GitHub.com:443", pathPattern: "/a" }),
+      path({ host: "api.github.com.", pathPattern: "/b" }),
+    ];
+    expect(learnedDomains(withDuplicates)).toEqual([
+      "api.github.com",
+      "api.stripe.com",
     ]);
   });
 
@@ -75,7 +110,7 @@ describe("learned path filters", () => {
     expect(
       filterLearnedPaths(PATHS, {
         domain: null,
-        service: "k1",
+        service: "github prod",
       }).map((one) => one.key),
     ).toEqual(["api.github.com /repos/*/issues", "api.stripe.com /v1/charges"]);
   });
@@ -84,7 +119,7 @@ describe("learned path filters", () => {
     expect(
       filterLearnedPaths(PATHS, {
         domain: "api.stripe.com",
-        service: "k1",
+        service: "github prod",
       }).map((one) => one.key),
     ).toEqual(["api.stripe.com /v1/charges"]);
   });
@@ -92,21 +127,51 @@ describe("learned path filters", () => {
   it("narrows domains and keys or apps by what is typed", () => {
     const domains = ["api.github.com", "api.stripe.com", "api.linear.app"];
     expect(matchingLearnedDomains(domains, "git")).toEqual(["api.github.com"]);
+    expect(matchingLearnedDomains(domains, "hub")).toEqual(["api.github.com"]);
+    expect(matchingLearnedDomains(domains, "githb")).toEqual([
+      "api.github.com",
+    ]);
     expect(matchingLearnedDomains(domains, "API stripe")).toEqual([
       "api.stripe.com",
     ]);
     expect(matchingLearnedDomains(domains, "")).toEqual(domains);
     const services = [
-      { id: "k1", name: "GitHub prod" },
-      { id: "k2", name: "Stripe key" },
+      { key: "github prod", name: "GitHub prod" },
+      { key: "stripe key", name: "Stripe key" },
     ];
     expect(matchingLearnedServices(services, "prod")).toEqual([
-      { id: "k1", name: "GitHub prod" },
+      { key: "github prod", name: "GitHub prod" },
+    ]);
+    expect(matchingLearnedServices(services, "git")).toEqual([
+      { key: "github prod", name: "GitHub prod" },
+    ]);
+    expect(matchingLearnedServices(services, "gihub")).toEqual([
+      { key: "github prod", name: "GitHub prod" },
     ]);
     expect(matchingLearnedServices(services, "key")).toEqual([
-      { id: "k2", name: "Stripe key" },
+      { key: "stripe key", name: "Stripe key" },
     ]);
     expect(matchingLearnedServices(services, "missing")).toEqual([]);
+  });
+
+  it("matches domains and names regardless of case or spacing", () => {
+    const paths = [
+      ...PATHS,
+      path({
+        host: "API.Stripe.com:443.",
+        pathPattern: "/v1/refunds",
+        services: [{ id: "k9", name: "GitHub   prod" }],
+      }),
+    ];
+    expect(
+      filterLearnedPaths(paths, {
+        domain: "api.stripe.com",
+        service: "github prod",
+      }).map((one) => one.key),
+    ).toEqual([
+      "api.stripe.com /v1/charges",
+      "API.Stripe.com:443. /v1/refunds",
+    ]);
   });
 
   it("tells no filter from a filter with no matches", () => {
