@@ -1,4 +1,4 @@
-import { asciiLower } from "./path-match";
+import { asciiLower, stripHostPort } from "./path-match";
 
 /**
  * Whether two host/path patterns can both match the same request host/path.
@@ -169,7 +169,7 @@ const countStars = (value: string): number => {
  *   where a label wildcard consumes at least one non-dot character.
  */
 const buildHostNfa = (pattern: string): Nfa => {
-  const normalized = asciiLower(pattern);
+  const normalized = asciiLower(stripHostPort(pattern));
   const stars = countStars(normalized);
   const builder = new NfaBuilder();
   const start = builder.newState();

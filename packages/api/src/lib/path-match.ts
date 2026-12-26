@@ -194,11 +194,31 @@ export const asciiUpper = (s: string): string =>
   s.replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));
 
 /**
+ * The bare host from a `host[:port]` authority, mirroring
+ * `common::util::strip_port` in the gateway. The gateway strips the request
+ * host's port before applying rules, so a pattern whose stored author still
+ * carries `:443` must compare without its port too.
+ */
+export const stripHostPort = (authority: string): string => {
+  let host = authority;
+  const colon = authority.lastIndexOf(":");
+  if (colon >= 0) {
+    const candidate = authority.slice(0, colon);
+    if (candidate.endsWith("]") || !candidate.includes(":")) host = candidate;
+  }
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+};
+
+/**
  * Port of `apps/gateway/crates/proxy/src/connect.rs::host_matches`: exact case-insensitive,
  * or a single `*` split into prefix/suffix with a length guard forcing `*` to
- * cover ≥1 char (so `*.example.com` excludes the apex).
+ * cover ≥1 char (so `*.example.com` excludes the apex). Ports on either side
+ * are dropped first, matching the port-stripped request host the gateway
+ * evaluates.
  */
 export const hostMatches = (requestHost: string, pattern: string): boolean => {
+  const host = stripHostPort(requestHost);
+  const normalizedPattern = stripHostPort(pattern);
   // TWO REGIMES, split on wildcard count — mirrors `host_matches` in
   // `apps/gateway/crates/common/src/util.rs`.
   //
@@ -211,20 +231,19 @@ export const hostMatches = (requestHost: string, pattern: string): boolean => {
   // 2+ `*` cannot be expressed that way at all — the split treats everything
   // after the first `*` as literal, so such a pattern matches NOTHING. Those
   // get the label-bounded matcher instead.
-  if (countChar(pattern, "*") >= 2) {
-    return multiWildcardMatches(requestHost, pattern);
+  if (countChar(normalizedPattern, "*") >= 2) {
+    return multiWildcardMatches(host, normalizedPattern);
   }
-  const star = pattern.indexOf("*");
+  const star = normalizedPattern.indexOf("*");
   if (star === -1) {
-    return asciiLower(requestHost) === asciiLower(pattern);
+    return asciiLower(host) === asciiLower(normalizedPattern);
   }
-  const prefix = pattern.slice(0, star);
-  const suffix = pattern.slice(star + 1);
+  const prefix = normalizedPattern.slice(0, star);
+  const suffix = normalizedPattern.slice(star + 1);
   return (
-    requestHost.length >= prefix.length + suffix.length &&
-    asciiLower(requestHost.slice(0, prefix.length)) === asciiLower(prefix) &&
-    asciiLower(requestHost.slice(requestHost.length - suffix.length)) ===
-      asciiLower(suffix)
+    host.length >= prefix.length + suffix.length &&
+    asciiLower(host.slice(0, prefix.length)) === asciiLower(prefix) &&
+    asciiLower(host.slice(host.length - suffix.length)) === asciiLower(suffix)
   );
 };
 

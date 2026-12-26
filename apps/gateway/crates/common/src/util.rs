@@ -27,10 +27,15 @@ pub fn parse_jwt_exp(token: &str) -> Option<i64> {
 /// Matching is case-insensitive, since DNS host names are.
 ///
 /// `pub(crate)` so the policy engine reuses the exact host matcher for its
-/// network targets. Behavior is unchanged.
+/// network targets. A port on either the request host or the pattern is
+/// ignored, since requests are evaluated port-stripped.
 pub fn host_matches(request_host: &str, pattern: &str) -> bool {
-    // An IPv6 rule host may be stored bracketed; the request host is bare.
-    let pattern = unbracket(pattern);
+    // Requests are evaluated with the port stripped (`policy_input`), so a
+    // stored host pattern carrying a port (e.g. a legacy `host:443` rule) must
+    // compare against the same bare host. `strip_port` also removes IPv6
+    // brackets, so a bracketed rule host still matches the bare request host.
+    let request_host = strip_port(request_host);
+    let pattern = strip_port(pattern);
     // TWO REGIMES, split on wildcard count.
     //
     // A pattern with 0 or 1 `*` takes the original path below, byte for byte.
@@ -195,6 +200,20 @@ mod tests {
     fn host_exact_match() {
         assert!(host_matches("api.anthropic.com", "api.anthropic.com"));
         assert!(!host_matches("api.anthropic.com", "other.com"));
+    }
+
+    #[test]
+    fn host_matches_ignores_ports_on_both_sides() {
+        assert!(host_matches("api.example.com", "api.example.com:443"));
+        assert!(host_matches("api.example.com:443", "api.example.com"));
+        assert!(host_matches("api.example.com", "*.example.com:8443"));
+        assert!(host_matches("api.example.com:443", "api.example.com:443"));
+        assert!(!host_matches("api.example.com", "api.stripe.com:443"));
+        assert!(host_matches(
+            "bucket.s3.eu.amazonaws.com",
+            "*.s3.*.amazonaws.com:443"
+        ));
+        assert!(host_matches("::1", "[::1]:443"));
     }
 
     #[test]

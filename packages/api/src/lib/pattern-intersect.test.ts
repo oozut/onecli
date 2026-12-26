@@ -26,6 +26,9 @@ const HOST_OVERLAPS: readonly [string, string, string][] = [
   ["a.*.*.c", "a.b.x.c", "a.b.x.c"],
   ["*", "anything.example.com", "anything.example.com"],
   ["api-*.example.com", "api-.example.com", "api-.example.com"],
+  // Legacy rules may carry a port even though the gateway strips it.
+  ["api.github.com:443", "api.github.com", "api.github.com"],
+  ["*.github.com:8443", "api.github.com", "api.github.com"],
 ];
 
 const HOST_NON_OVERLAPS: readonly [string, string][] = [
@@ -37,6 +40,7 @@ const HOST_NON_OVERLAPS: readonly [string, string][] = [
   ["*.s3.*.amazonaws.com", "bucket.s3.eu.west.amazonaws.com"],
   ["a.*.*.c", "a.b.c"],
   ["*-*.example.com", "a-b.example.com"],
+  ["api.github.com:443", "api.stripe.com:443"],
 ];
 
 const PATH_OVERLAPS: readonly [string, string, string][] = [

@@ -97,6 +97,14 @@ describe("hostMatches", () => {
     // Missing the middle region → shorter than prefix+suffix → excluded.
     expect(hostMatches("s3.amazonaws.com", "s3.*.amazonaws.com")).toBe(false);
   });
+
+  it("ignores ports on the request and the pattern", () => {
+    expect(hostMatches("api.example.com", "api.example.com:443")).toBe(true);
+    expect(hostMatches("api.example.com:443", "api.example.com")).toBe(true);
+    expect(hostMatches("api.example.com", "*.example.com:8443")).toBe(true);
+    expect(hostMatches("api.example.com", "api.stripe.com:443")).toBe(false);
+    expect(hostMatches("::1", "[::1]:443")).toBe(true);
+  });
 });
 
 describe("isLlmHost", () => {

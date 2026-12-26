@@ -299,6 +299,24 @@ describe.skipIf(!PROOF_URL)("service rules (real PostgreSQL)", () => {
     });
   });
 
+  it("matches a rule whose stored host pattern carries an explicit port", async () => {
+    await rule("Port host rule", [
+      {
+        kind: "network",
+        hostPattern: "api.github.com:443",
+        pathPattern: "/repos/*/issues",
+      },
+    ]);
+
+    const listed = await listServiceRules(owner, KEY);
+    expect(listed.rules.map((one) => one.name)).toEqual(["Port host rule"]);
+    expect(listed.rules[0]?.targets[0]).toMatchObject({
+      kind: "network",
+      hostPattern: "api.github.com:443",
+      pathPattern: "/repos/*/issues",
+    });
+  });
+
   it("matches an app service by its provider, and leaves a key rule out", async () => {
     await rule("App target", [
       { kind: "app", provider: "github", tools: ["list_issues"] },
